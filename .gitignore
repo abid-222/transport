@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+*.db
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Env & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Artifacts / Logs / Backups
+*.log
+*.zip
+backups/
+playwright-report/
+test-results/

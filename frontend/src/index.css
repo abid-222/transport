@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@import "@astryxdesign/core/tailwind-theme.css";
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --surface-rail: #0c1219;
+    --surface-canvas: #f5f5f4;
+    --surface-card: #ffffff;
+    --border-hairline: #e7e5e4;
+    --brand-teal: #0f766e;
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+    font-family: var(--font-sans);
+    background-color: var(--surface-canvas);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .thermal-80mm {
+    width: 80mm;
+    font-size: 11px;
+    margin: 0;
+    padding: 4mm;
+    border: none !important;
+    box-shadow: none !important;
+  }
+}

@@ -1,0 +1,199 @@
+"""Demo seed script: 10 routes, 10 bus types, sample buses, staff for all 11 roles, and trips."""
+import asyncio
+from datetime import date, datetime, timedelta, timezone
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.database import AsyncSessionLocal
+from app.core.security import hash_password
+from app.models.auth import ROLE_CODES, Role, User
+from app.models.booking import Trip
+from app.models.fleet import Bus, BusSeat, BusType, CrewMember, Owner
+from app.models.master import Counter, CounterArea, FareChart, FareRule, Route, RouteStop, Terminal
+
+DEMO_ROUTES = [
+    ("DHK-CTG", "[DEMO] Dhaka - Chattogram", "DHK", "CTG", 250.0, 360),
+    ("DHK-COX", "[DEMO] Dhaka - Cox's Bazar", "DHK", "COX", 400.0, 540),
+    ("DHK-SYL", "[DEMO] Dhaka - Sylhet", "DHK", "SYL", 240.0, 330),
+    ("DHK-RAJ", "[DEMO] Dhaka - Rajshahi", "DHK", "RAJ", 255.0, 360),
+    ("DHK-KHL", "[DEMO] Dhaka - Khulna", "DHK", "KHL", 215.0, 300),
+    ("DHK-RNG", "[DEMO] Dhaka - Rangpur", "DHK", "RNG", 300.0, 420),
+    ("DHK-BAR", "[DEMO] Dhaka - Barishal", "DHK", "BAR", 170.0, 240),
+    ("DHK-BOG", "[DEMO] Dhaka - Bogura", "DHK", "BOG", 195.0, 270),
+    ("DHK-JES", "[DEMO] Dhaka - Jashore", "DHK", "JES", 190.0, 260),
+    ("DHK-MYM", "[DEMO] Dhaka - Mymensingh", "DHK", "MYM", 120.0, 180),
+]
+
+DEMO_BUS_TYPES = [
+    ("NAC-40", "[DEMO] Hino 1J Non-AC 40", "NON_AC", "2x2", 40, False),
+    ("NAC-44", "[DEMO] Ashok Leyland Non-AC 44", "NON_AC", "2x2", 44, False),
+    ("AC-36", "[DEMO] Hyundai Universe AC 36", "AC", "2x2", 36, False),
+    ("AC-40", "[DEMO] Scania AC 40", "AC", "2x2", 40, False),
+    ("BIZ-28", "[DEMO] Mercedes Business 2x1 28", "AC", "2x1", 28, False),
+    ("BIZ-30", "[DEMO] Volvo 9400 2x1 30", "AC", "2x1", 30, False),
+    ("SLP-30", "[DEMO] MAN Sleeper Coach 30", "SLEEPER", "SLEEPER", 30, True),
+    ("SLP-36", "[DEMO] Double-Deck Sleeper 36", "SLEEPER", "SLEEPER", 36, True),
+    ("MINI-24", "[DEMO] Coaster Mini AC 24", "AC", "2x1", 24, False),
+    ("ECO-42", "[DEMO] Eicher Non-AC 42", "NON_AC", "2x2", 42, False),
+]
+
+
+async def seed_database(session: AsyncSession) -> dict:
+    # 1. Roles
+    role_map: dict[str, Role] = {}
+    for code in ROLE_CODES:
+        r = (await session.execute(select(Role).where(Role.code == code))).scalar_one_or_none()
+        if not r:
+            r = Role(code=code, name=code.replace("_", " ").title())
+            session.add(r)
+            await session.flush()
+        role_map[code] = r
+
+    # 2. Terminals + Counter
+    cities = {
+        "DHK": ("Dhaka", "Gabtoli Bus Terminal"),
+        "CTG": ("Chattogram", "Dampara Counter"),
+        "COX": ("Cox's Bazar", "Kolatoli Terminal"),
+        "SYL": ("Sylhet", "Kodomtoli Terminal"),
+        "RAJ": ("Rajshahi", "Shiroil Terminal"),
+        "KHL": ("Khulna", "Sonadanga Terminal"),
+        "RNG": ("Rangpur", "Kamalkachna Terminal"),
+        "BAR": ("Barishal", "Nathullabad Terminal"),
+        "BOG": ("Bogura", "Satmatha Terminal"),
+        "JES": ("Jashore", "Monihar Terminal"),
+        "MYM": ("Mymensingh", "Maskanda Terminal"),
+    }
+    term_map: dict[str, Terminal] = {}
+    for code, (city, name) in cities.items():
+        t = (await session.execute(select(Terminal).where(Terminal.code == code))).scalar_one_or_none()
+        if not t:
+            t = Terminal(code=code, name=f"[DEMO] {name}", city=city)
+            session.add(t)
+            await session.flush()
+        term_map[code] = t
+
+    ctr = (await session.execute(select(Counter).where(Counter.code == "GAB-01"))).scalar_one_or_none()
+    if not ctr:
+        area = CounterArea(terminal_id=term_map["DHK"].id, name="[DEMO] Gabtoli Main")
+        session.add(area)
+        await session.flush()
+        ctr = Counter(counter_area_id=area.id, code="GAB-01", name="[DEMO] Gabtoli Counter 1")
+        session.add(ctr)
+        await session.flush()
+
+    # 3. Demo staff for all 11 roles (password: DemoPass123!)
+    pw_hash = hash_password("DemoPass123!")
+    for idx, code in enumerate(ROLE_CODES):
+        email = f"{code}@demo.deshline.bd"
+        u = (await session.execute(select(User).where(User.email == email))).scalar_one_or_none()
+        if not u:
+            u = User(
+                email=email,
+                phone=f"017990000{idx:02d}",
+                full_name=f"[DEMO] {code.replace('_', ' ').title()}",
+                password_hash=pw_hash,
+                counter_id=ctr.id if code in {"counter_manager", "booking_clerk"} else None,
+                roles=[role_map[code]],
+            )
+            session.add(u)
+
+    # 4. 10 Routes + FareChart
+    chart = (await session.execute(select(FareChart).where(FareChart.name == "[DEMO] Standard 2026"))).scalar_one_or_none()
+    if not chart:
+        chart = FareChart(
+            name="[DEMO] Standard 2026",
+            effective_from=date(2026, 1, 1),
+            effective_to=date(2027, 12, 31),
+            priority=1,
+            max_non_ac_rate_per_km_poisha=220,
+        )
+        session.add(chart)
+        await session.flush()
+
+    route_objs: list[Route] = []
+    for code, name, orig, dest, dist, dur in DEMO_ROUTES:
+        rt = (await session.execute(select(Route).where(Route.code == code))).scalar_one_or_none()
+        if not rt:
+            rt = Route(
+                code=code,
+                name=name,
+                origin_terminal_id=term_map[orig].id,
+                destination_terminal_id=term_map[dest].id,
+                distance_km=dist,
+                estimated_duration_min=dur,
+                is_long_trip=(dist >= 250 or dur >= 360),
+            )
+            session.add(rt)
+            await session.flush()
+            session.add(RouteStop(route_id=rt.id, terminal_id=term_map[orig].id, sequence_no=1, stop_type="BOARDING", offset_minutes=0, distance_from_origin_km=0))
+            session.add(RouteStop(route_id=rt.id, terminal_id=term_map[dest].id, sequence_no=2, stop_type="BOARDING", offset_minutes=dur, distance_from_origin_km=dist))
+            session.add(FareRule(fare_chart_id=chart.id, route_id=rt.id, from_stop_seq=1, to_stop_seq=2, bus_class="NON_AC", fare_poisha=int(dist * 200)))
+            session.add(FareRule(fare_chart_id=chart.id, route_id=rt.id, from_stop_seq=1, to_stop_seq=2, bus_class="AC", fare_poisha=int(dist * 450)))
+        route_objs.append(rt)
+
+    # 5. 10 Bus Types + Owner + Sample Buses + Crew
+    owner = (await session.execute(select(Owner).where(Owner.name == "[DEMO] DeshLine Fleet"))).scalar_one_or_none()
+    if not owner:
+        owner = Owner(name="[DEMO] DeshLine Fleet", phone="01700000000", is_company_owned=True)
+        session.add(owner)
+        await session.flush()
+
+    bt_objs: list[BusType] = []
+    for idx, (code, name, bclass, ltype, seats_cnt, upper) in enumerate(DEMO_BUS_TYPES):
+        bt = (await session.execute(select(BusType).where(BusType.code == code))).scalar_one_or_none()
+        if not bt:
+            bt = BusType(
+                code=code,
+                name=name,
+                bus_class=bclass,
+                layout_type=ltype,
+                total_seats=seats_cnt,
+                has_upper_deck=upper,
+                layout_json={"rows": 10, "cols": 4 if ltype == "2x2" else 3},
+            )
+            session.add(bt)
+            await session.flush()
+            cols = 4 if ltype == "2x2" else 3
+            for s_idx in range(seats_cnt):
+                r_no = (s_idx // cols) + 1
+                c_no = (s_idx % cols) + 1
+                deck = "UPPER" if (upper and s_idx >= seats_cnt // 2) else "LOWER"
+                session.add(BusSeat(bus_type_id=bt.id, seat_label=f"{deck[0]}{r_no}{c_no}", deck=deck, row_no=r_no, col_no=c_no))
+            reg = f"DM-BA-11-{1000 + idx}"
+            session.add(Bus(registration_no=reg, bus_type_id=bt.id, owner_id=owner.id, odometer_km=35000 + idx * 1000, status="FIT"))
+        bt_objs.append(bt)
+
+    if not (await session.execute(select(CrewMember).where(CrewMember.phone == "01788000001"))).scalar_one_or_none():
+        session.add(CrewMember(full_name="[DEMO] Rafiq Driver", phone="01788000001", crew_role="DRIVER", licence_no="DL-DEMO-01", licence_valid_to=date(2028, 6, 1), base_salary_poisha=3000000))
+
+    # 6. Sample Trips for today
+    today = datetime.now(timezone.utc).date()
+    existing_trips = (await session.execute(select(Trip).where(Trip.service_date == today))).scalars().all()
+    if not existing_trips:
+        for i in range(5):
+            dep = datetime.now(timezone.utc) + timedelta(hours=2 + i * 2)
+            rt = route_objs[i]
+            bt = bt_objs[i]
+            session.add(
+                Trip(
+                    route_id=rt.id,
+                    bus_type_id=bt.id,
+                    service_date=today,
+                    departure_utc=dep,
+                    arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
+                    trip_kind="REGULAR",
+                    status="SCHEDULED",
+                )
+            )
+
+    await session.commit()
+    return {"routes": len(route_objs), "bus_types": len(bt_objs), "roles": len(role_map)}
+
+
+if __name__ == "__main__":
+    async def _run():
+        async with AsyncSessionLocal() as s:
+            res = await seed_database(s)
+            print("Seeded:", res)
+
+    asyncio.run(_run())

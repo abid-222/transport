@@ -1,5 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ResponsiveList } from '../components/ResponsiveList'
+import { PageHeader, Panel } from '../components/ui'
 import { apiFetch, formatDhakaTime } from '../lib/api'
 
 interface CrewMember {
@@ -10,21 +12,67 @@ interface CrewMember {
   licence_no: string | null
   licence_valid_to: string | null
   rest_until: string | null
-  is_active: boolean
 }
 
 export function FleetCrewPage() {
+  const qc = useQueryClient()
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [role, setRole] = useState('DRIVER')
+  const [licNo, setLicNo] = useState('')
+  const [licValid, setLicValid] = useState('2028-12-31')
+
   const { data = [], isLoading, error } = useQuery({
     queryKey: ['crew'],
     queryFn: () => apiFetch<CrewMember[]>('/fleet/crew'),
   })
 
+  const createMut = useMutation({
+    mutationFn: () =>
+      apiFetch('/fleet/crew', {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: fullName,
+          phone,
+          crew_role: role,
+          licence_no: licNo || null,
+          licence_valid_to: role === 'DRIVER' ? licValid : null,
+          base_salary_poisha: 2500000,
+        }),
+      }),
+    onSuccess: () => {
+      setFullName('')
+      setPhone('')
+      void qc.invalidateQueries({ queryKey: ['crew'] })
+    },
+  })
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Crew & Rest Roster</h1>
-        <p className="text-sm text-slate-600">Drivers, supervisors, helpers, licence expiry, and rest-hour tracking.</p>
-      </div>
+      <PageHeader
+        title="Crew & Rest Roster"
+        subtitle="Drivers, supervisors, helpers, licence expiry, and rest-hour tracking."
+      />
+
+      <Panel className="p-4 grid grid-cols-1 sm:grid-cols-6 gap-3">
+        <input placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+        <input placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono" />
+        <select value={role} onChange={(e) => setRole(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+          <option value="DRIVER">DRIVER</option>
+          <option value="SUPERVISOR">SUPERVISOR</option>
+          <option value="HELPER">HELPER</option>
+        </select>
+        <input placeholder="Licence No" value={licNo} onChange={(e) => setLicNo(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono" />
+        <input type="date" value={licValid} onChange={(e) => setLicValid(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+        <button
+          type="button"
+          disabled={!fullName || !phone || createMut.isPending}
+          onClick={() => createMut.mutate()}
+          className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
+        >
+          Add Crew
+        </button>
+      </Panel>
 
       <ResponsiveList
         data={data}
@@ -32,11 +80,11 @@ export function FleetCrewPage() {
         loading={isLoading}
         error={error instanceof Error ? error.message : null}
         columns={[
-          { key: 'name', header: 'Name', render: (r) => r.full_name },
+          { key: 'name', header: 'Name', render: (r) => <span className="font-semibold">{r.full_name}</span> },
           { key: 'role', header: 'Role', render: (r) => r.crew_role },
           { key: 'phone', header: 'Phone', render: (r) => <span className="font-mono">{r.phone}</span> },
-          { key: 'lic', header: 'Licence Expiry', render: (r) => <span className="tabular-nums">{r.licence_valid_to ?? '—'}</span> },
-          { key: 'rest', header: 'Rest Until', render: (r) => <span className="tabular-nums">{formatDhakaTime(r.rest_until)}</span> },
+          { key: 'lic', header: 'Licence Expiry', render: (r) => <span className="font-mono tabular-nums">{r.licence_valid_to ?? '—'}</span> },
+          { key: 'rest', header: 'Rest Until', render: (r) => <span className="font-mono tabular-nums">{formatDhakaTime(r.rest_until)}</span> },
         ]}
       />
     </div>

@@ -8,10 +8,23 @@ import { apiFetch, formatBDT, formatDhakaTime } from '../lib/api'
 
 const BusSeatScene3D = lazy(() => import('../components/BusSeatScene3D'))
 
+interface StopInfo {
+  sequence_no: number
+  terminal_id: string
+  terminal_name: string
+  city: string
+}
+
 interface TripItem {
   id: string
   route_id: string
+  route_code: string
+  route_name: string
+  bus_type_name: string
+  bus_class: string
   bus_id: string | null
+  bus_registration_no: string | null
+  stops: StopInfo[]
   service_date: string
   departure_utc: string
   status: string
@@ -46,25 +59,41 @@ export function BookingPage() {
     queryFn: () => apiFetch<TripItem[]>('/schedules/trips'),
   })
 
+  const selectedTrip = trips.find((t) => t.id === selectedTripId) ?? null
+
   const { data: seatData, refetch: refetchSeats } = useQuery({
     queryKey: ['trip-seats', selectedTripId, fromStop, toStop],
     enabled: !!selectedTripId,
     queryFn: () =>
-      apiFetch<{ trip_id: string; seats: SeatNode[] }>(
+      apiFetch<{ trip_id: string; fare_poisha: number; seats: SeatNode[] }>(
         `/bookings/trips/${selectedTripId}/seats?from_stop_seq=${fromStop}&to_stop_seq=${toStop}`,
       ),
   })
 
-  // Live WebSocket updates across counters
   useEffect(() => {
     if (!selectedTripId) return
-    const wsBase = import.meta.env.VITE_WS_BASE_URL || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/ws`
+    const wsBase =
+      import.meta.env.VITE_WS_BASE_URL ||
+      `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/api/v1/ws`
     const ws = new WebSocket(`${wsBase}/trips/${selectedTripId}`)
     ws.onmessage = () => {
       void refetchSeats()
     }
     return () => ws.close()
   }, [selectedTripId, refetchSeats])
+
+  const selectTrip = (t: TripItem) => {
+    setSelectedTripId(t.id)
+    setSelectedSeats([])
+    setErr(null)
+    if (t.stops && t.stops.length >= 2) {
+      setFromStop(t.stops[0].sequence_no)
+      setToStop(t.stops[t.stops.length - 1].sequence_no)
+    } else {
+      setFromStop(1)
+      setToStop(2)
+    }
+  }
 
   const toggleSeat = (seat: SeatNode) => {
     setSelectedSeats((prev) =>
@@ -130,12 +159,15 @@ export function BookingPage() {
   }
 
   const seats = seatData?.seats ?? []
+  const unitFare = seatData?.fare_poisha ?? 50000
+  const fromName = selectedTrip?.stops?.find((s) => s.sequence_no === fromStop)?.city || `Stop ${fromStop}`
+  const toName = selectedTrip?.stops?.find((s) => s.sequence_no === toStop)?.city || `Stop ${toStop}`
 
   return (
     <div className="space-y-5">
       <PageHeader
         title={en.nav.booking}
-        subtitle="Select a trip, choose stop segment, pick seats in 2D or 3D, and issue Ed25519 QR ticket."
+        subtitle="Select a trip, choose boarding & drop-off stops, pick seats in 2D or 3D, and issue Ed25519 QR ticket."
         actions={
           <div className="inline-flex rounded-lg border border-stone-300 bg-white p-0.5">
             <button
@@ -160,63 +192,97 @@ export function BookingPage() {
         }
       />
 
-      {/* Trip cards */}
       {tripsLoading ? (
         <Panel className="p-4 text-sm text-slate-500">{en.common.loading}</Panel>
+      ) : trips.length === 0 ? (
+        <Panel className="p-6 text-sm text-slate-500 text-center">No scheduled trips available.</Panel>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {trips.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => {
-                setSelectedTripId(t.id)
-                setSelectedSeats([])
-              }}
-              className={`text-left p-4 rounded-xl border transition-all min-h-[76px] ${
+              onClick={() => selectTrip(t)}
+              className={`text-left p-4 rounded-xl border transition-all min-h-[88px] ${
                 selectedTripId === t.id
                   ? 'bg-teal-50/70 border-teal-700 ring-2 ring-teal-600/20'
                   : 'bg-white border-stone-200 hover:border-stone-300'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-slate-900 font-mono tabular-nums">
-                  {formatDhakaTime(t.departure_utc)}
-                </span>
-                <StatusBadge label={t.status} tone={t.status === 'SCHEDULED' ? 'success' : 'neutral'} />
+                <span className="text-sm font-bold text-slate-900 truncate">{t.route_name}</span>
+                <StatusBadge label={t.bus_class} tone="info" />
               </div>
-              <div className="text-xs text-slate-500 mt-1.5 font-mono">{t.service_date}</div>
+              <div className="text-xs text-slate-600 mt-1 truncate">{t.bus_type_name}</div>
+              <div className="flex items-center justify-between mt-2 text-xs text-slate-500 font-mono tabular-nums">
+                <span>{formatDhakaTime(t.departure_utc)}</span>
+                <span>{t.bus_registration_no ?? t.status}</span>
+              </div>
             </button>
           ))}
         </div>
       )}
 
-      {selectedTripId && (
+      {selectedTrip && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 space-y-4">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap gap-3 items-end">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">From Stop #</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={fromStop}
-                  onChange={(e) => setFromStop(Number(e.target.value))}
-                  className="w-24 min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm tabular-nums"
-                />
+            <Panel className="p-4 flex flex-wrap gap-3 items-end">
+              <div className="flex-1 min-w-[140px]">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Boarding Stop</label>
+                {selectedTrip.stops.length >= 2 ? (
+                  <select
+                    value={fromStop}
+                    onChange={(e) => setFromStop(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
+                  >
+                    {selectedTrip.stops.slice(0, -1).map((s) => (
+                      <option key={s.sequence_no} value={s.sequence_no}>
+                        {s.sequence_no}. {s.city} ({s.terminal_name})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    value={fromStop}
+                    onChange={(e) => setFromStop(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
+                  />
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">To Stop #</label>
-                <input
-                  type="number"
-                  min={fromStop + 1}
-                  value={toStop}
-                  onChange={(e) => setToStop(Number(e.target.value))}
-                  className="w-24 min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm tabular-nums"
-                />
+              <div className="flex-1 min-w-[140px]">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Drop-off Stop</label>
+                {selectedTrip.stops.length >= 2 ? (
+                  <select
+                    value={toStop}
+                    onChange={(e) => setToStop(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
+                  >
+                    {selectedTrip.stops
+                      .filter((s) => s.sequence_no > fromStop)
+                      .map((s) => (
+                        <option key={s.sequence_no} value={s.sequence_no}>
+                          {s.sequence_no}. {s.city} ({s.terminal_name})
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <input
+                    type="number"
+                    min={fromStop + 1}
+                    value={toStop}
+                    onChange={(e) => setToStop(Number(e.target.value))}
+                    className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
+                  />
+                )}
               </div>
-              {fallbackNote && <span className="text-xs text-amber-700">{fallbackNote}</span>}
-            </div>
+              <div className="text-right">
+                <div className="text-[11px] font-semibold text-slate-500 uppercase">Seat Fare</div>
+                <div className="text-lg font-extrabold text-teal-800 font-mono tabular-nums">{formatBDT(unitFare)}</div>
+              </div>
+              {fallbackNote && <span className="w-full text-xs text-amber-700">{fallbackNote}</span>}
+            </Panel>
 
             {view3D ? (
               <Suspense
@@ -229,8 +295,8 @@ export function BookingPage() {
                 <BusSeatScene3D
                   seats={seats}
                   selectedIds={selectedSeats}
-                  farePoisha={50000}
-                  segmentLabel={`Stop ${fromStop} → ${toStop}`}
+                  farePoisha={unitFare}
+                  segmentLabel={`${fromName} → ${toName}`}
                   onToggleSeat={toggleSeat}
                   onFallbackTo2D={(reason) => {
                     setFallbackNote(`Switched to 2D: ${reason}`)
@@ -243,12 +309,18 @@ export function BookingPage() {
             )}
           </div>
 
-          {/* Checkout panel */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 h-fit">
+          <Panel className="p-4 space-y-3 h-fit">
             <h2 className="font-bold text-slate-900">Passenger & Checkout</h2>
-            <div className="text-xs text-slate-600">
-              Selected seats: <span className="font-semibold text-slate-900">{selectedSeats.length}</span> · Est:{' '}
-              <span className="font-semibold tabular-nums">{formatBDT(selectedSeats.length * 50000)}</span>
+            <div className="text-xs text-slate-600 space-y-1 bg-stone-50 p-3 rounded-lg border border-stone-200">
+              <div>
+                Route: <span className="font-semibold text-slate-900">{selectedTrip.route_name}</span>
+              </div>
+              <div>
+                Selected seats: <span className="font-semibold text-slate-900">{selectedSeats.length}</span> · Total:{' '}
+                <span className="font-bold font-mono tabular-nums text-teal-800">
+                  {formatBDT(Math.max(0, selectedSeats.length * unitFare - Math.round((Number(discountBdt) || 0) * 100)))}
+                </span>
+              </div>
             </div>
 
             {err && (
@@ -262,20 +334,20 @@ export function BookingPage() {
               placeholder={en.booking.passengerName}
               value={passengerName}
               onChange={(e) => setPassengerName(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
             />
             <input
               type="tel"
               placeholder={en.booking.passengerPhone}
               value={passengerPhone}
               onChange={(e) => setPassengerPhone(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
+                className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
               >
                 <option value="CASH">Cash</option>
                 <option value="BKASH">bKash</option>
@@ -288,7 +360,7 @@ export function BookingPage() {
                 placeholder="Discount (BDT)"
                 value={discountBdt}
                 onChange={(e) => setDiscountBdt(e.target.value)}
-                className="min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm tabular-nums"
+                className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums"
               />
             </div>
 
@@ -297,7 +369,7 @@ export function BookingPage() {
                 type="button"
                 disabled={selectedSeats.length === 0 || !passengerName || !passengerPhone || bookMut.isPending}
                 onClick={() => bookMut.mutate(true)}
-                className="min-h-[44px] rounded-lg border border-slate-300 text-slate-800 text-sm font-semibold disabled:opacity-50"
+                className="min-h-[44px] rounded-lg border border-stone-300 text-slate-800 text-sm font-semibold disabled:opacity-50"
               >
                 {en.booking.phoneHold}
               </button>
@@ -310,7 +382,7 @@ export function BookingPage() {
                 {en.booking.confirmSale}
               </button>
             </div>
-          </div>
+          </Panel>
         </div>
       )}
     </div>

@@ -10,8 +10,8 @@ from app.api.deps import get_current_user, require_roles, write_audit_log
 from app.core.database import get_db
 from app.models.auth import User
 from app.models.booking import ScheduleTemplate, Trip, TripCrewAssignment
-from app.models.fleet import Bus, BusDocument, CrewLeave, CrewMember, CrewRestOverride
-from app.models.master import Route
+from app.models.fleet import Bus, BusDocument, BusType, CrewLeave, CrewMember, CrewRestOverride
+from app.models.master import Route, RouteStop, Terminal
 
 router = APIRouter(prefix="/schedules", tags=["schedules"])
 DHAKA_TZ = ZoneInfo("Asia/Dhaka")
@@ -163,22 +163,53 @@ async def list_trips(
     if service_date:
         stmt = stmt.where(Trip.service_date == service_date)
     trips = (await db.execute(stmt)).scalars().all()
-    return [
-        {
-            "id": str(t.id),
-            "route_id": str(t.route_id),
-            "bus_type_id": str(t.bus_type_id),
-            "bus_id": str(t.bus_id) if t.bus_id else None,
-            "service_date": t.service_date.isoformat(),
-            "departure_utc": t.departure_utc.isoformat(),
-            "arrival_utc_est": t.arrival_utc_est.isoformat(),
-            "trip_kind": t.trip_kind,
-            "status": t.status,
-            "bay_no": t.bay_no,
-            "serial_no": t.serial_no,
-        }
-        for t in trips
-    ]
+
+    routes = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
+    terminals = {tm.id: tm for tm in (await db.execute(select(Terminal))).scalars().all()}
+    bus_types = {bt.id: bt for bt in (await db.execute(select(BusType))).scalars().all()}
+    buses = {b.id: b for b in (await db.execute(select(Bus))).scalars().all()}
+    all_stops = (await db.execute(select(RouteStop).order_by(RouteStop.sequence_no))).scalars().all()
+    stops_by_route: dict[uuid.UUID, list[dict]] = {}
+    for st in all_stops:
+        tm = terminals.get(st.terminal_id)
+        stops_by_route.setdefault(st.route_id, []).append(
+            {
+                "sequence_no": st.sequence_no,
+                "terminal_id": str(st.terminal_id),
+                "terminal_name": tm.name if tm else "Stop",
+                "city": tm.city if tm else "",
+                "stop_type": st.stop_type,
+            }
+        )
+
+    out = []
+    for t in trips:
+        rt = routes.get(t.route_id)
+        bt = bus_types.get(t.bus_type_id)
+        bus = buses.get(t.bus_id) if t.bus_id else None
+        out.append(
+            {
+                "id": str(t.id),
+                "route_id": str(t.route_id),
+                "route_code": rt.code if rt else "",
+                "route_name": rt.name if rt else "Unknown Route",
+                "origin_terminal_id": str(rt.origin_terminal_id) if rt else None,
+                "bus_type_id": str(t.bus_type_id),
+                "bus_type_name": bt.name if bt else "",
+                "bus_class": bt.bus_class if bt else "NON_AC",
+                "bus_id": str(t.bus_id) if t.bus_id else None,
+                "bus_registration_no": bus.registration_no if bus else None,
+                "stops": stops_by_route.get(t.route_id, []),
+                "service_date": t.service_date.isoformat(),
+                "departure_utc": t.departure_utc.isoformat(),
+                "arrival_utc_est": t.arrival_utc_est.isoformat(),
+                "trip_kind": t.trip_kind,
+                "status": t.status,
+                "bay_no": t.bay_no,
+                "serial_no": t.serial_no,
+            }
+        )
+    return out
 
 
 @router.post("/trips/{trip_id}/assign-bus")

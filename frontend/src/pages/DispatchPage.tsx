@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PageHeader, Panel } from '../components/ui'
 import { apiFetch, formatDhakaTime } from '../lib/api'
 
 interface TripItem {
   id: string
+  route_name: string
+  bus_type_name: string
   departure_utc: string
   service_date: string
   bus_id: string | null
@@ -67,7 +70,7 @@ export function DispatchPage() {
           override_reason: overrideRest ? overrideReason : null,
         }),
       }),
-    onSuccess: (res: { needs_second_driver?: boolean }) => {
+    onSuccess: (res) => {
       setFeedback(
         res.needs_second_driver
           ? 'Crew assigned. Notice: Long trip requires a second driver (DRIVER_2).'
@@ -79,41 +82,39 @@ export function DispatchPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900">Dispatch & Compliance Assignment</h1>
-        <p className="text-sm text-slate-600">Assign FIT buses and compliant crew; Ops Manager may override rest rules with an audit reason.</p>
-      </div>
+      <PageHeader
+        title="Dispatch & Compliance Assignment"
+        subtitle="Assign FIT buses and compliant crew; Ops Manager may override rest rules with an audit reason."
+      />
 
       {feedback && (
-        <div className="p-3 rounded-lg bg-slate-100 border border-slate-200 text-sm text-slate-800">
-          {feedback}
-        </div>
+        <div className="p-3 rounded-lg bg-stone-100 border border-stone-300 text-sm text-slate-800">{feedback}</div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
+      <Panel className="p-4 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Trip</label>
+          <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1">Trip</label>
           <select
             value={selectedTrip}
             onChange={(e) => setSelectedTrip(e.target.value)}
-            className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
+            className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
           >
             <option value="">Select trip...</option>
             {trips.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.service_date} · {formatDhakaTime(t.departure_utc)} ({t.status})
+                {t.route_name} ({t.bus_type_name}) · {formatDhakaTime(t.departure_utc)} [{t.status}]
               </option>
             ))}
           </select>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+          <div className="border border-stone-200 rounded-xl p-4 space-y-3">
             <h2 className="font-semibold text-sm">Assign Bus</h2>
             <select
               value={selectedBus}
               onChange={(e) => setSelectedBus(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
             >
               <option value="">Select bus...</option>
               {buses.map((b) => (
@@ -132,12 +133,12 @@ export function DispatchPage() {
             </button>
           </div>
 
-          <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+          <div className="border border-stone-200 rounded-xl p-4 space-y-3">
             <h2 className="font-semibold text-sm">Assign Crew</h2>
             <select
               value={selectedCrew}
               onChange={(e) => setSelectedCrew(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
             >
               <option value="">Select crew member...</option>
               {crew.map((c) => (
@@ -149,7 +150,7 @@ export function DispatchPage() {
             <select
               value={crewRole}
               onChange={(e) => setCrewRole(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-sm"
+              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
             >
               <option value="DRIVER_1">Driver 1</option>
               <option value="DRIVER_2">Driver 2</option>
@@ -166,7 +167,7 @@ export function DispatchPage() {
                 placeholder="Mandatory override reason"
                 value={overrideReason}
                 onChange={(e) => setOverrideReason(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 text-sm"
+                className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
               />
             )}
             <button
@@ -179,7 +180,7 @@ export function DispatchPage() {
             </button>
           </div>
         </div>
-      </div>
+      </Panel>
     </div>
   )
 }

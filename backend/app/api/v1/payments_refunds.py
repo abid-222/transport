@@ -207,6 +207,31 @@ async def process_refund(
     }
 
 
+@router.get("/shifts")
+async def list_shifts(
+    actor: User = Depends(require_roles("counter_manager", "booking_clerk", "accounts", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(CounterShift).order_by(CounterShift.opened_at.desc()).limit(50)
+    actor_roles = {r.code for r in actor.roles}
+    if actor_roles.intersection({"counter_manager", "booking_clerk"}) and not actor_roles.intersection({"super_admin", "ops_manager", "accounts"}):
+        if actor.counter_id:
+            stmt = stmt.where(CounterShift.counter_id == actor.counter_id)
+    rows = (await db.execute(stmt)).scalars().all()
+    return [
+        {
+            "id": str(s.id),
+            "counter_id": str(s.counter_id),
+            "opened_at": s.opened_at.isoformat(),
+            "opening_cash_poisha": s.opening_cash_poisha,
+            "expected_cash_poisha": s.expected_cash_poisha,
+            "actual_cash_poisha": s.actual_cash_poisha,
+            "status": s.status,
+        }
+        for s in rows
+    ]
+
+
 @router.post("/shifts/open", status_code=status.HTTP_201_CREATED)
 async def open_counter_shift(
     body: OpenShiftRequest,

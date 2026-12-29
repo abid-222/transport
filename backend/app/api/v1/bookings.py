@@ -15,8 +15,8 @@ from app.core.database import get_db
 from app.core.qr_sign import get_public_key_b64, sign_ticket_payload, verify_ticket_signature
 from app.models.auth import User
 from app.models.booking import Booking, BookingSeat, Payment, Trip
-from app.models.fleet import BusSeat
-from app.models.master import DiscountPolicy, FareChart, FareRule
+from app.models.fleet import BusSeat, BusType
+from app.models.master import DiscountPolicy, FareChart, FareRule, Route
 
 router = APIRouter(prefix="/bookings", tags=["bookings"])
 
@@ -75,6 +75,40 @@ class ConfirmBookingRequest(BaseModel):
     idempotency_key: str
 
 
+@router.get("")
+async def list_bookings(
+    limit: int = 50,
+    actor: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(Booking).order_by(Booking.created_at.desc()).limit(min(limit, 200))
+    actor_roles = {r.code for r in actor.roles}
+    if actor_roles.intersection({"counter_manager", "booking_clerk"}) and not actor_roles.intersection({"super_admin", "ops_manager"}):
+        if actor.counter_id:
+            stmt = stmt.where(Booking.counter_id == actor.counter_id)
+    rows = (await db.execute(stmt)).scalars().all()
+    trips = {t.id: t for t in (await db.execute(select(Trip))).scalars().all()}
+    routes = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
+    out = []
+    for b in rows:
+        t = trips.get(b.trip_id)
+        rt = routes.get(t.route_id) if t else None
+        out.append(
+            {
+                "id": str(b.id),
+                "pnr_code": b.pnr_code,
+                "trip_id": str(b.trip_id),
+                "route_name": rt.name if rt else "",
+                "passenger_name": b.passenger_name,
+                "passenger_phone": b.passenger_phone,
+                "status": b.status,
+                "total_poisha": b.total_poisha,
+                "created_at": b.created_at.isoformat(),
+            }
+        )
+    return out
+
+
 @router.get("/qr-public-key")
 async def qr_public_key():
     return {"algorithm": "Ed25519", "public_key": get_public_key_b64()}
@@ -94,6 +128,27 @@ async def get_trip_seat_map(
     trip = (await db.execute(select(Trip).where(Trip.id == trip_id))).scalar_one_or_none()
     if not trip:
         raise HTTPException(status_code=404, detail="Trip not found")
+
+    bt = (await db.execute(select(BusType).where(BusType.id == trip.bus_type_id))).scalar_one_or_none()
+    bus_class = bt.bus_class if bt else "NON_AC"
+    fare_row = (
+        await db.execute(
+            select(FareRule, FareChart)
+            .join(FareChart, FareRule.fare_chart_id == FareChart.id)
+            .where(
+                FareChart.is_active.is_(True),
+                FareChart.effective_from <= trip.service_date,
+                FareChart.effective_to >= trip.service_date,
+                FareRule.route_id == trip.route_id,
+                FareRule.from_stop_seq == from_stop_seq,
+                FareRule.to_stop_seq == to_stop_seq,
+                FareRule.bus_class == bus_class,
+            )
+            .order_by(FareChart.priority.desc())
+            .limit(1)
+        )
+    ).first()
+    seat_fare_poisha = fare_row[0].fare_poisha if fare_row else 50000
 
     all_seats = (
         await db.execute(
@@ -133,7 +188,7 @@ async def get_trip_seat_map(
                 "state": st,
             }
         )
-    return {"trip_id": str(trip.id), "seats": out}
+    return {"trip_id": str(trip.id), "fare_poisha": seat_fare_poisha, "seats": out}
 
 
 @router.post("/hold", status_code=status.HTTP_201_CREATED)

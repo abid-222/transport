@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.core.qr_sign import get_public_key_b64
 from app.models.auth import User
 from app.models.booking import Booking, Trip
+from app.models.master import Route, Terminal
 from app.models.ops import BoardingMark, CheckerLog, DepartureSerial, Waybill
 
 router = APIRouter(prefix="/ops", tags=["field-ops"])
@@ -69,6 +70,9 @@ async def get_today_ops_bundle(
             )
         ).scalars().all()
 
+    routes = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
+    terminals = {tm.id: tm for tm in (await db.execute(select(Terminal))).scalars().all()}
+
     return {
         "service_date": target_date.isoformat(),
         "qr_public_key": get_public_key_b64(),
@@ -76,6 +80,13 @@ async def get_today_ops_bundle(
             {
                 "id": str(t.id),
                 "route_id": str(t.route_id),
+                "route_name": routes[t.route_id].name if t.route_id in routes else "Route",
+                "origin_terminal_id": str(routes[t.route_id].origin_terminal_id) if t.route_id in routes else None,
+                "origin_terminal_name": (
+                    terminals[routes[t.route_id].origin_terminal_id].name
+                    if t.route_id in routes and routes[t.route_id].origin_terminal_id in terminals
+                    else "Terminal"
+                ),
                 "departure_utc": t.departure_utc.isoformat(),
                 "status": t.status,
                 "bay_no": t.bay_no,

@@ -31,6 +31,22 @@
   }
 }
 
+@keyframes swapUp3D {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) rotateX(9deg) translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1200px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+.animate-swap-up-3d {
+  animation: swapUp3D 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center bottom;
+}
+
 @media print {
   .no-print {
     display: none !important;

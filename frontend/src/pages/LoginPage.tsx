@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { getDefaultRouteForUser } from '../lib/routing'
+
+const HeroLanding3D = lazy(() => import('../components/HeroLanding3D'))
 
 const DEMO_ROLES = [
   { label: 'Ops', email: 'ops_manager@demo.deshline.bd' },
@@ -41,9 +43,29 @@ const FLEET_CLASSES = [
   { name: 'Double-Deck Sleeper', badge: 'Upper & Lower', tone: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
 ]
 
+function useCountUp(target: number, durationMs = 1100): number {
+  const [val, setVal] = useState(0)
+  useEffect(() => {
+    let raf = 0
+    const start = performance.now()
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / durationMs)
+      const eased = 1 - Math.pow(1 - p, 3)
+      setVal(Math.round(target * eased))
+      if (p < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, durationMs])
+  return val
+}
+
+type LandingSection = 'home' | 'about' | 'services' | 'contact'
+
 export function LoginPage() {
   const { login, user } = useAuth()
   const navigate = useNavigate()
+  const [activePage, setActivePage] = useState<LandingSection>('home')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
@@ -51,6 +73,11 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [cardTab, setCardTab] = useState<'login' | 'routes'>('login')
   const loginInputRef = useRef<HTMLInputElement | null>(null)
+
+  const routesCount = useCountUp(10)
+  const terminalsCount = useCountUp(11)
+  const seatsCount = useCountUp(390)
+  const uptimeCount = useCountUp(24)
 
   useEffect(() => {
     if (user) {
@@ -73,34 +100,48 @@ export function LoginPage() {
 
   const focusLogin = () => {
     setCardTab('login')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    setTimeout(() => loginInputRef.current?.focus(), 200)
+    setTimeout(() => loginInputRef.current?.focus(), 120)
   }
 
+  const navItems: { id: LandingSection; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Home', icon: <Home size={14} /> },
+    { id: 'about', label: 'About', icon: <Info size={14} /> },
+    { id: 'services', label: 'Services', icon: <Wrench size={14} /> },
+    { id: 'contact', label: 'Contact', icon: <Phone size={14} /> },
+  ]
+
   return (
-    <div id="home" className="min-h-screen bg-[#0c1219] text-white flex flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 h-16 bg-[#0c1219]/90 backdrop-blur-md border-b border-white/10 px-4 sm:px-8 flex items-center justify-between">
-        <a href="#home" className="flex items-center gap-2.5">
+    <div className="min-h-screen bg-[#070b10] text-white flex flex-col relative overflow-hidden">
+      {/* Layer 1: 3D Gerstner Waves, PBR Highway Deck & Procedural Instanced Pylons */}
+      <Suspense fallback={null}>
+        <HeroLanding3D />
+      </Suspense>
+
+      {/* Top Navbar with 3D Page Switcher */}
+      <header className="relative z-30 h-16 bg-[#0c1219]/80 backdrop-blur-md border-b border-white/10 px-4 sm:px-8 flex items-center justify-between">
+        <button type="button" onClick={() => setActivePage('home')} className="flex items-center gap-2.5 cursor-pointer">
           <div className="w-9 h-9 rounded-xl bg-teal-600/20 border border-teal-500/40 text-teal-400 flex items-center justify-center">
             <Bus size={18} />
           </div>
           <span className="font-bold text-amber-400 tracking-tight text-base">DeshLine</span>
-        </a>
+        </button>
 
-        <nav className="flex items-center gap-2 sm:gap-6 text-xs sm:text-sm font-medium">
-          <a href="#home" className="hidden md:inline-flex items-center gap-1.5 text-amber-400 border-b-2 border-amber-400 pb-0.5">
-            <Home size={14} /> Home
-          </a>
-          <a href="#about" className="hidden md:inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors">
-            <Info size={14} /> About
-          </a>
-          <a href="#services" className="hidden md:inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors">
-            <Wrench size={14} /> Services
-          </a>
-          <a href="#contact" className="hidden sm:inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition-colors">
-            <Phone size={14} /> Contact
-          </a>
+        <nav className="flex items-center gap-1.5 sm:gap-5 text-xs sm:text-sm font-medium">
+          {navItems.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => setActivePage(n.id)}
+              className={`px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                activePage === n.id
+                  ? 'text-amber-400 bg-white/10 border border-amber-400/30 font-semibold'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              {n.icon}
+              <span className="hidden sm:inline">{n.label}</span>
+            </button>
+          ))}
           <button
             type="button"
             onClick={focusLogin}
@@ -111,70 +152,170 @@ export function LoginPage() {
         </nav>
       </header>
 
-      {/* Atmospheric Dark Hero + Glassmorphic Login Card */}
-      <section className="relative overflow-hidden py-12 sm:py-16 lg:py-20 px-4 sm:px-8 border-b border-white/10">
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 18% 72%, rgba(245, 158, 11, 0.16), transparent 44%), radial-gradient(circle at 76% 24%, rgba(15, 118, 110, 0.34), transparent 50%), linear-gradient(135deg, #070b10 0%, #0d1720 55%, #13222b 100%)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-[0.07] pointer-events-none"
-          style={{
-            backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
-            backgroundSize: '24px 24px',
-          }}
-        />
-
-        <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Hero Copy + Live Fleet Showcase Strip */}
-          <div className="lg:col-span-7 space-y-6 animate-fade-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-600/20 border border-teal-500/30 text-teal-300 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Intercity Operations Portal
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-white">
-              Smart Fleet. <span className="text-amber-400">Live Dispatch.</span>
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 max-w-lg">
-              Counter ticketing, 3D seat selection, departure control, parcel cargo, and owner settlements.
-            </p>
-
-            {/* Sleek Fleet Classes Preview */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-              {FLEET_CLASSES.map((fc) => (
-                <div key={fc.name} className="p-3 rounded-xl bg-white/[0.04] border border-white/10 backdrop-blur-sm">
-                  <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${fc.tone}`}>
-                    {fc.badge}
-                  </span>
-                  <div className="text-xs font-bold text-white mt-2">{fc.name}</div>
+      {/* Main Stage: 3D Swap-Up Page View + Animated Glassmorphic Login Card */}
+      <main className="relative z-20 flex-1 flex items-center py-8 sm:py-12 px-4 sm:px-8">
+        <div className="max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left Stage: Swaps with 3D perspective transition */}
+          <div key={activePage} className="lg:col-span-7 space-y-6 animate-swap-up-3d">
+            {activePage === 'home' && (
+              <>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-600/20 border border-teal-500/30 text-teal-300 text-xs font-semibold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Intercity Operations Portal
                 </div>
-              ))}
-            </div>
+                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-white">
+                  Smart Fleet. <span className="text-amber-400">Live Dispatch.</span>
+                </h1>
+                <p className="text-sm sm:text-base text-slate-300 max-w-lg">
+                  Counter ticketing, 3D seat selection, departure control, parcel cargo, and owner settlements.
+                </p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <Clock size={14} className="text-amber-400 shrink-0" /> 24/7 Dispatch
+                {/* Live Animated Counting Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+                  <div className="p-3.5 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-md">
+                    <div className="text-2xl font-extrabold font-mono text-amber-400 tabular-nums">{routesCount}+</div>
+                    <div className="text-[11px] font-semibold text-slate-300 mt-0.5">Intercity Routes</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-md">
+                    <div className="text-2xl font-extrabold font-mono text-teal-300 tabular-nums">{terminalsCount}</div>
+                    <div className="text-[11px] font-semibold text-slate-300 mt-0.5">Terminal Hubs</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-md">
+                    <div className="text-2xl font-extrabold font-mono text-emerald-400 tabular-nums">{seatsCount}+</div>
+                    <div className="text-[11px] font-semibold text-slate-300 mt-0.5">Active 3D Seats</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-md">
+                    <div className="text-2xl font-extrabold font-mono text-white tabular-nums">{uptimeCount}/7</div>
+                    <div className="text-[11px] font-semibold text-slate-300 mt-0.5">Live Dispatch</div>
+                  </div>
+                </div>
+
+                {/* Fleet Classes Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {FLEET_CLASSES.map((fc) => (
+                    <div key={fc.name} className="p-3 rounded-xl bg-white/[0.04] border border-white/10 backdrop-blur-sm">
+                      <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${fc.tone}`}>
+                        {fc.badge}
+                      </span>
+                      <div className="text-xs font-bold text-white mt-2">{fc.name}</div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {activePage === 'about' && (
+              <div className="rounded-2xl bg-white/[0.06] backdrop-blur-xl border border-white/15 p-6 sm:p-8 space-y-5">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400">About DeshLine</span>
+                <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
+                  One OS for Counter, Dispatch &amp; Fleet
+                </h2>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Built for Bangladeshi intercity bus operators. Connects counter clerks, dispatchers, terminal linemen,
+                  supervisors, checkers, workshop engineers, and accounts in real time with segment-lock double-booking protection.
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                  <div className="p-3 rounded-xl bg-black/30 border border-white/10">
+                    <div className="text-xl font-extrabold text-teal-300 font-mono">{routesCount}+</div>
+                    <div className="text-[11px] text-slate-300">Routes</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-black/30 border border-white/10">
+                    <div className="text-xl font-extrabold text-teal-300 font-mono">{terminalsCount}</div>
+                    <div className="text-[11px] text-slate-300">Terminals</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-black/30 border border-white/10">
+                    <div className="text-xl font-extrabold text-amber-400 font-mono">3D</div>
+                    <div className="text-[11px] text-slate-300">Seat Maps</div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-black/30 border border-white/10">
+                    <div className="text-xl font-extrabold text-emerald-400 font-mono">PWA</div>
+                    <div className="text-[11px] text-slate-300">Offline Sync</div>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <ShieldCheck size={14} className="text-teal-300 shrink-0" /> Ed25519 QR
+            )}
+
+            {activePage === 'services' && (
+              <div className="rounded-2xl bg-white/[0.06] backdrop-blur-xl border border-white/15 p-6 sm:p-8 space-y-5">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400">Services &amp; Modules</span>
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  End-to-End Transit Operations
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="p-4 rounded-xl bg-black/30 border border-white/10 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
+                      <Bus size={17} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-white">2D &amp; 3D Ticketing</h3>
+                      <p className="text-xs text-slate-300 mt-0.5">Segment lock &amp; 80mm Ed25519 QR print</p>
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-black/30 border border-white/10 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
+                      <Package size={17} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-white">Parcel &amp; Cargo</h3>
+                      <p className="text-xs text-slate-300 mt-0.5">QR labels &amp; OTP receiver handover</p>
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-black/30 border border-white/10 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                      <Wrench size={17} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-white">Workshop &amp; Papers</h3>
+                      <p className="text-xs text-slate-300 mt-0.5">Job cards &amp; 30/15/7d compliance alerts</p>
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-black/30 border border-white/10 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                      <Headphones size={17} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-sm text-white">Accounts &amp; Support</h3>
+                      <p className="text-xs text-slate-300 mt-0.5">Cash close, owner P&amp;L &amp; SLA claims</p>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <Bus size={14} className="text-teal-300 shrink-0" /> 2D &amp; 3D Seats
+            )}
+
+            {activePage === 'contact' && (
+              <div className="rounded-2xl bg-white/[0.06] backdrop-blur-xl border border-white/15 p-6 sm:p-8 space-y-5">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-400">Contact &amp; Hubs</span>
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  24/7 Operations Control Desk
+                </h2>
+                <div className="space-y-3 text-sm text-slate-200">
+                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/10 flex items-center gap-3">
+                    <MapPin size={18} className="text-teal-400 shrink-0" />
+                    <span>Gabtoli · Mohakhali · Sayedabad Bus Terminals, Dhaka</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/10 flex items-center gap-3">
+                    <Phone size={18} className="text-amber-400 shrink-0" />
+                    <span className="font-mono">+880 1700-000000 (Central Dispatch)</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/10 flex items-center gap-3">
+                    <Mail size={18} className="text-amber-400 shrink-0" />
+                    <span className="font-mono">ops@deshline.bd</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-black/30 border border-white/10 flex items-center gap-3">
+                    <Globe size={18} className="text-teal-400 shrink-0" />
+                    <span>Dhaka · Chattogram · Cox’s Bazar · Sylhet · Rajshahi · Khulna</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <Globe size={14} className="text-amber-400 shrink-0" /> 11 Hubs
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Right Glassmorphic Card: Staff Login */}
-          <div className="lg:col-span-5 animate-fade-up">
+          {/* Right Animated Glassmorphic Card: Staff Login */}
+          <div className="lg:col-span-5 animate-swap-up-3d">
             <div className="relative rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 p-6 sm:p-7 shadow-2xl overflow-hidden">
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-teal-400 via-emerald-400 to-amber-400" />
               <div className="flex items-center justify-between gap-2 mb-5">
-                <h2 className="text-xl font-bold text-white">
+                <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-teal-400" />
                   {cardTab === 'login' ? 'Staff Login' : 'Active Routes'}
                 </h2>
                 <div className="inline-flex rounded-lg bg-black/30 p-0.5 border border-white/10">
@@ -299,91 +440,15 @@ export function LoginPage() {
             </div>
           </div>
         </div>
-      </section>
+      </main>
 
-      {/* Compact About Strip */}
-      <section id="about" className="bg-[#f5f5f4] text-slate-900 py-10 px-4 sm:px-8 border-b border-stone-200">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="max-w-xl">
-            <span className="text-xs font-bold uppercase tracking-wider text-teal-700">About DeshLine</span>
-            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 mt-1">
-              One OS for Counter, Dispatch &amp; Fleet
-            </h2>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
-              <div className="text-xl font-extrabold text-teal-700 font-mono">10+</div>
-              <div className="text-[11px] font-semibold text-slate-600">Routes</div>
-            </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
-              <div className="text-xl font-extrabold text-teal-700 font-mono">11</div>
-              <div className="text-[11px] font-semibold text-slate-600">Terminals</div>
-            </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
-              <div className="text-xl font-extrabold text-teal-700 font-mono">3D</div>
-              <div className="text-[11px] font-semibold text-slate-600">Seat Maps</div>
-            </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
-              <div className="text-xl font-extrabold text-teal-700 font-mono">PWA</div>
-              <div className="text-[11px] font-semibold text-slate-600">Offline Sync</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Compact Services Grid */}
-      <section id="services" className="bg-white text-slate-900 py-10 px-4 sm:px-8 border-b border-stone-200">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
-              <Bus size={17} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm text-slate-900">2D &amp; 3D Ticketing</h3>
-              <p className="text-xs text-slate-600 mt-0.5">Segment lock &amp; 80mm QR print</p>
-            </div>
-          </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
-              <Package size={17} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm text-slate-900">Parcel &amp; Cargo</h3>
-              <p className="text-xs text-slate-600 mt-0.5">QR labels &amp; OTP delivery</p>
-            </div>
-          </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
-              <Wrench size={17} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm text-slate-900">Workshop &amp; Papers</h3>
-              <p className="text-xs text-slate-600 mt-0.5">Job cards &amp; 30/15/7d alerts</p>
-            </div>
-          </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
-              <Headphones size={17} />
-            </div>
-            <div>
-              <h3 className="font-bold text-sm text-slate-900">Accounts &amp; Support</h3>
-              <p className="text-xs text-slate-600 mt-0.5">Shift close, P&amp;L &amp; claims</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Contact Footer */}
-      <footer id="contact" className="bg-[#0c1219] text-slate-300 py-8 px-4 sm:px-8">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2 text-white font-bold">
-            <Bus size={16} className="text-teal-400" /> DeshLine Transport Ltd.
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="flex items-center gap-1.5"><MapPin size={13} className="text-teal-400" /> Gabtoli · Mohakhali, Dhaka</span>
-            <span className="flex items-center gap-1.5"><Phone size={13} className="text-amber-400" /> +880 1700-000000</span>
-            <span className="flex items-center gap-1.5"><Mail size={13} className="text-amber-400" /> ops@deshline.bd</span>
-          </div>
+      {/* Compact Footer */}
+      <footer className="relative z-20 border-t border-white/10 bg-[#0c1219]/70 backdrop-blur-md px-4 sm:px-8 py-3.5 text-xs text-slate-400">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <span className="flex items-center gap-1.5 text-white font-semibold">
+            <Clock size={13} className="text-teal-400" /> DeshLine Transport Ltd. · Asia/Dhaka
+          </span>
+          <span>Staff-only Operations System</span>
         </div>
       </footer>
     </div>

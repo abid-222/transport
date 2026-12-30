@@ -3,6 +3,7 @@ import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Html, OrbitControls, RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { createAsphaltBumpTexture, createFabricRoughnessTexture } from '../lib/pbrTextures'
 import type { SeatNode } from './SeatMap2D'
 
 interface BusSeatScene3DProps {
@@ -133,6 +134,7 @@ function InstancedCoachSeats({
   const backGeo = useMemo(() => new RoundedBoxGeometry(0.46, 0.58, 0.12, 3, 0.045), [])
   const headrestGeo = useMemo(() => new RoundedBoxGeometry(0.36, 0.18, 0.10, 3, 0.04), [])
   const armrestGeo = useMemo(() => new RoundedBoxGeometry(0.54, 0.05, 0.34, 2, 0.015), [])
+  const fabricTex = useMemo(() => createFabricRoughnessTexture(), [])
 
   useEffect(() => {
     return () => {
@@ -140,8 +142,9 @@ function InstancedCoachSeats({
       backGeo.dispose()
       headrestGeo.dispose()
       armrestGeo.dispose()
+      fabricTex.dispose()
     }
-  }, [cushionGeo, backGeo, headrestGeo, armrestGeo])
+  }, [cushionGeo, backGeo, headrestGeo, armrestGeo, fabricTex])
 
   const maxCol = useMemo(() => Math.max(3, ...seats.map((s) => s.col_no)), [seats])
   const maxRow = useMemo(() => Math.max(1, ...seats.map((s) => s.row_no)), [seats])
@@ -264,7 +267,7 @@ function InstancedCoachSeats({
         onPointerOut={() => onHover(null)}
         castShadow
       >
-        <meshPhysicalMaterial roughness={0.35} metalness={0.05} clearcoat={0.35} />
+        <meshPhysicalMaterial roughness={0.42} metalness={0.05} clearcoat={0.25} roughnessMap={fabricTex} bumpMap={fabricTex} bumpScale={0.012} />
       </instancedMesh>
 
       <instancedMesh
@@ -276,7 +279,7 @@ function InstancedCoachSeats({
         onPointerOut={() => onHover(null)}
         castShadow
       >
-        <meshPhysicalMaterial roughness={0.35} metalness={0.05} clearcoat={0.3} />
+        <meshPhysicalMaterial roughness={0.42} metalness={0.05} clearcoat={0.2} roughnessMap={fabricTex} bumpMap={fabricTex} bumpScale={0.012} />
       </instancedMesh>
 
       <instancedMesh ref={headrestRef} geometry={headrestGeo} args={[undefined, undefined, count]}>
@@ -290,6 +293,61 @@ function InstancedCoachSeats({
   )
 }
 
+function GerstnerBridgeWater({ lengthZ }: { lengthZ: number }) {
+  const geo = useMemo(() => new THREE.PlaneGeometry(34, lengthZ + 18, 36, 24), [lengthZ])
+  const basePos = useMemo(() => new Float32Array(geo.attributes.position.array), [geo])
+
+  useEffect(() => () => geo.dispose(), [geo])
+
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime()
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) {
+      const x = basePos[i * 3]
+      const y = basePos[i * 3 + 1]
+      const zWave = Math.sin(x * 0.55 + t * 1.4) * 0.09 + Math.cos(y * 0.45 - t * 1.1) * 0.07
+      const dx = Math.cos(x * 0.55 + t * 1.4) * 0.05
+      pos.setXYZ(i, x + dx, y, zWave)
+    }
+    pos.needsUpdate = true
+    geo.computeVertexNormals()
+  })
+
+  return (
+    <mesh geometry={geo} position={[0, -0.58, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <meshPhysicalMaterial color="#0d9488" metalness={0.55} roughness={0.18} clearcoat={0.9} transparent opacity={0.86} />
+    </mesh>
+  )
+}
+
+function InstancedHighwayBollards({ lengthZ }: { lengthZ: number }) {
+  const meshRef = useRef<THREE.InstancedMesh>(null)
+  const dummy = useMemo(() => new THREE.Object3D(), [])
+  const count = 16
+
+  useEffect(() => {
+    const mesh = meshRef.current
+    if (!mesh) return
+    const span = lengthZ + 8
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -3.05 : 3.05
+      const step = Math.floor(i / 2)
+      const z = -span / 2 + (step * span) / 7
+      dummy.position.set(side, -0.1, z)
+      dummy.updateMatrix()
+      mesh.setMatrixAt(i, dummy.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate = true
+  }, [lengthZ, dummy])
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
+      <cylinderGeometry args={[0.04, 0.05, 0.48, 8]} />
+      <meshStandardMaterial color="#f59e0b" emissive="#d97706" emissiveIntensity={0.45} metalness={0.6} roughness={0.3} />
+    </instancedMesh>
+  )
+}
+
 function BangladeshiCoachExterior({
   lengthZ,
   livery,
@@ -299,21 +357,23 @@ function BangladeshiCoachExterior({
 }) {
   const halfZ = lengthZ / 2
   const cabinHeight = livery.isSleeper ? 3.1 : 2.6
+  const asphaltTex = useMemo(() => createAsphaltBumpTexture(), [])
+  useEffect(() => () => asphaltTex.dispose(), [asphaltTex])
   const wheelZPositions = livery.twinRearAxle
     ? [-halfZ + 1.9, halfZ - 2.4, halfZ - 1.35]
     : [-halfZ + 1.9, halfZ - 1.9]
 
   return (
     <group>
-      {/* Clean Studio Asphalt Road */}
-      <mesh position={[0, -0.34, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[26, lengthZ + 14]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.85} />
-      </mesh>
+      {/* Layer 1: Animated Gerstner Coastal Water Horizon */}
+      <GerstnerBridgeWater lengthZ={lengthZ} />
+
+      {/* Layer 2: PBR Highway Bridge Asphalt Deck & Instanced Bollards */}
       <mesh position={[0, -0.33, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[6.4, lengthZ + 10]} />
-        <meshStandardMaterial color="#475569" roughness={0.8} />
+        <meshStandardMaterial color="#334155" roughness={0.78} metalness={0.15} bumpMap={asphaltTex} bumpScale={0.03} />
       </mesh>
+      <InstancedHighwayBollards lengthZ={lengthZ} />
 
       {/* Main Cabin Floor & Carpet Aisle */}
       <RoundedBox args={[3.44, 0.14, lengthZ]} radius={0.06} position={[0, 0.34, 0]} receiveShadow>

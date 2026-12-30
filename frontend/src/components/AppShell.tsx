@@ -103,21 +103,21 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
   const totalAlerts = alerts.length + notifs.length
 
   return (
-    <div className="min-h-screen bg-[#F4F6FA] text-slate-900 flex flex-col">
-      {/* Prato-style Clean White Top Bar */}
-      <header className="no-print sticky top-0 z-40 h-14 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-[#f5f5f4] text-slate-900 flex flex-col">
+      {/* Top Bar */}
+      <header className="no-print sticky top-0 z-40 h-14 bg-white border-b border-stone-200 px-3 sm:px-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation menu"
-            className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+            className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-600 hover:bg-stone-100"
           >
             <Menu size={20} />
           </button>
 
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shadow-xs">
               <Bus size={17} />
             </div>
             <span className="font-bold text-slate-900 text-sm tracking-tight hidden sm:inline">DeshLine TMS</span>
@@ -131,13 +131,13 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search screens..."
-              className="w-full h-9 pl-9 pr-12 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+              className="w-full h-9 pl-9 pr-12 rounded-lg border border-stone-200 bg-stone-50 text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
             />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 border border-slate-200 rounded px-1">
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 border border-stone-200 rounded px-1">
               ⌘F
             </span>
             {searchMatches.length > 0 && (
-              <div className="absolute top-10 inset-x-0 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 z-50">
+              <div className="absolute top-10 inset-x-0 bg-white border border-stone-200 rounded-xl shadow-lg p-1.5 z-50">
                 {searchMatches.slice(0, 6).map((m) => (
                   <button
                     key={m.to}
@@ -146,7 +146,7 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
                       navigate(m.to)
                       setSearchQuery('')
                     }}
-                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2"
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-teal-50 hover:text-teal-700 flex items-center gap-2"
                   >
                     {m.icon}
                     <span>{m.label}</span>
@@ -163,11 +163,11 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
             type="button"
             onClick={() => setNotifOpen(true)}
             aria-label="Open notifications"
-            className="relative w-9 h-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+            className="relative w-9 h-9 rounded-lg border border-stone-200 flex items-center justify-center text-slate-600 hover:bg-stone-50"
           >
             <Bell size={16} />
             {totalAlerts > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center">
                 {totalAlerts}
               </span>
             )}
@@ -182,8 +182,8 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
             <span className="hidden sm:inline">{pendingSyncCount > 0 ? `${pendingSyncCount} pending` : online ? 'Live' : 'Offline'}</span>
           </span>
 
-          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200">
-            <div className="w-8 h-8 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">
+          <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-stone-200">
+            <div className="w-8 h-8 rounded-full bg-teal-700 text-white text-xs font-bold flex items-center justify-center">
               {user?.full_name?.slice(0, 2).toUpperCase() || 'DL'}
             </div>
             <div className="leading-tight">
@@ -196,7 +196,7 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
             type="button"
             onClick={() => void logout()}
             title={en.common.logout}
-            className="min-w-[36px] min-h-[36px] px-2.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200 flex items-center gap-1 text-xs font-semibold"
+            className="min-w-[36px] min-h-[36px] px-2.5 rounded-lg border border-stone-200 text-slate-600 hover:bg-red-50 hover:text-red-700 hover:border-red-200 flex items-center gap-1 text-xs font-semibold"
           >
             <LogOut size={14} />
           </button>
@@ -204,18 +204,18 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
       </header>
 
       <div className="flex-1 flex min-w-0">
-        {/* Desktop Slim Icon Rail (expandable) */}
+        {/* Desktop Slim Icon Rail (expandable, dark #0c1219 theme) */}
         <aside
-          className={`no-print hidden md:flex flex-col bg-white border-r border-slate-200 transition-all duration-200 shrink-0 ${
+          className={`no-print hidden md:flex flex-col bg-[#0c1219] border-r border-slate-800 transition-all duration-200 shrink-0 ${
             railExpanded ? 'w-56' : 'w-16'
           }`}
         >
-          <div className="p-2 flex justify-end border-b border-slate-100">
+          <div className="p-2 flex justify-end border-b border-slate-800/80">
             <button
               type="button"
               onClick={() => setRailExpanded((v) => !v)}
               title={railExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-              className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="w-10 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:bg-white/5 hover:text-white"
             >
               <ChevronRight size={16} className={railExpanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
             </button>
@@ -229,10 +229,12 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
                   to={item.to}
                   title={item.label}
                   className={`flex items-center gap-3 px-3 min-h-[42px] rounded-xl text-xs font-semibold transition-colors ${
-                    active ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                    active
+                      ? 'bg-teal-600/20 text-teal-300 border border-teal-500/30'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
                   } ${railExpanded ? '' : 'justify-center px-0'}`}
                 >
-                  <span className="shrink-0">{item.icon}</span>
+                  <span className={`shrink-0 ${active ? 'text-teal-400' : 'text-slate-400'}`}>{item.icon}</span>
                   {railExpanded && <span className="truncate">{item.label}</span>}
                 </Link>
               )
@@ -243,11 +245,11 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="no-print fixed inset-0 z-50 md:hidden flex">
-            <div className="fixed inset-0 bg-slate-950/40" onClick={() => setMobileOpen(false)} />
-            <aside className="relative z-50 w-72 max-w-[85vw] bg-white h-full flex flex-col border-r border-slate-200">
-              <div className="flex items-center justify-between px-4 h-14 border-b border-slate-200">
-                <span className="font-bold text-blue-600">DeshLine TMS</span>
-                <button type="button" onClick={() => setMobileOpen(false)} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-500">
+            <div className="fixed inset-0 bg-slate-950/60" onClick={() => setMobileOpen(false)} />
+            <aside className="relative z-50 w-72 max-w-[85vw] bg-[#0c1219] text-white h-full flex flex-col border-r border-slate-800">
+              <div className="flex items-center justify-between px-4 h-14 border-b border-slate-800">
+                <span className="font-bold text-teal-300">DeshLine TMS</span>
+                <button type="button" onClick={() => setMobileOpen(false)} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white">
                   <X size={20} />
                 </button>
               </div>
@@ -260,10 +262,12 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
                       to={item.to}
                       onClick={() => setMobileOpen(false)}
                       className={`flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm font-medium ${
-                        active ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-700 hover:bg-slate-100'
+                        active
+                          ? 'bg-teal-600/20 text-teal-300 border border-teal-500/30 font-semibold'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                     >
-                      {item.icon}
+                      <span className={active ? 'text-teal-400' : 'text-slate-400'}>{item.icon}</span>
                       <span>{item.label}</span>
                     </Link>
                   )
@@ -288,7 +292,7 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
           <div className="relative z-50 w-96 max-w-[92vw] bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
             <div className="px-4 h-14 border-b border-slate-200 flex items-center justify-between">
               <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <Bell size={16} className="text-blue-600" />
+                <Bell size={16} className="text-teal-700" />
                 Alerts & Notifications ({totalAlerts})
               </span>
               <button type="button" onClick={() => setNotifOpen(false)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-slate-100">
@@ -343,7 +347,7 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
               key={item.to}
               to={item.to}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium min-h-[44px] ${
-                active ? 'text-blue-600 font-semibold' : 'text-slate-500'
+                active ? 'text-teal-700 font-semibold' : 'text-slate-500'
               }`}
             >
               {item.icon}

@@ -104,7 +104,7 @@ export function DispatchPage() {
         <div className="p-4 border-b border-slate-100 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
                 {driver ? driver.full_name.slice(0, 2).toUpperCase() : 'DR'}
               </div>
               <div className="min-w-0">
@@ -159,14 +159,14 @@ export function DispatchPage() {
           {activeTrip && activeTrip.stops.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-slate-700">
-                <span className="flex items-center gap-1.5"><Navigation size={13} className="text-blue-600" /> Route Stops</span>
+                <span className="flex items-center gap-1.5"><Navigation size={13} className="text-teal-700" /> Route Stops</span>
                 <span className="text-[11px] font-mono text-slate-500">{activeTrip.stops.length} stops</span>
               </div>
               <div className="space-y-2">
                 {activeTrip.stops.map((st, idx) => (
-                  <div key={st.sequence_no} className="p-2.5 rounded-xl border border-slate-200 bg-white flex items-start justify-between gap-2">
+                  <div key={st.sequence_no} className="p-2.5 rounded-xl border border-stone-200 bg-white flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
-                      <span className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${idx === 0 ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'}`}>
+                      <span className={`w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5 ${idx === 0 ? 'bg-teal-700 text-white' : 'bg-stone-200 text-slate-700'}`}>
                         {st.sequence_no}
                       </span>
                       <div>
@@ -183,27 +183,27 @@ export function DispatchPage() {
 
           {/* Bus Assign */}
           <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Bus size={14} className="text-blue-600" /> Assign FIT Bus</label>
+            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Bus size={14} className="text-teal-700" /> Assign FIT Bus</label>
             <div className="flex gap-2">
-              <select value={selectedBus} onChange={(e) => setSelectedBus(e.target.value)} className="flex-1 min-h-[40px] px-2.5 rounded-xl border border-slate-200 bg-white text-xs">
+              <select value={selectedBus} onChange={(e) => setSelectedBus(e.target.value)} className="flex-1 min-h-[40px] px-2.5 rounded-xl border border-stone-200 bg-white text-xs">
                 <option value="">Select bus...</option>
                 {buses.map((b) => <option key={b.id} value={b.id}>{b.registration_no} ({b.status})</option>)}
               </select>
-              <button type="button" disabled={!selectedTrip || !selectedBus || assignBusMut.isPending} onClick={() => assignBusMut.mutate()} className="min-h-[40px] px-3.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50">
+              <button type="button" disabled={!selectedTrip || !selectedBus || assignBusMut.isPending} onClick={() => assignBusMut.mutate()} className="min-h-[40px] px-3.5 rounded-xl bg-teal-700 text-white text-xs font-semibold hover:bg-teal-800 disabled:opacity-50">
                 Assign
               </button>
             </div>
           </div>
 
           {/* Crew Assign */}
-          <div className="space-y-2 pt-2 border-t border-slate-100">
-            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Users size={14} className="text-blue-600" /> Assign Crew</label>
+          <div className="space-y-2 pt-2 border-t border-stone-100">
+            <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Users size={14} className="text-teal-700" /> Assign Crew</label>
             {assignedCrew.length > 0 && (
               <div className="space-y-1">
                 {assignedCrew.map((ac) => (
-                  <div key={ac.id} className="flex items-center justify-between text-xs bg-blue-50/60 px-2.5 py-1.5 rounded-lg">
-                    <span className="font-semibold text-slate-800 flex items-center gap-1"><CheckCircle2 size={12} className="text-blue-600" /> {ac.full_name}</span>
-                    <span className="font-mono text-[10px] text-blue-700 font-bold">{ac.role_on_trip}</span>
+                  <div key={ac.id} className="flex items-center justify-between text-xs bg-teal-50/70 px-2.5 py-1.5 rounded-lg">
+                    <span className="font-semibold text-slate-800 flex items-center gap-1"><CheckCircle2 size={12} className="text-teal-700" /> {ac.full_name}</span>
+                    <span className="font-mono text-[10px] text-teal-700 font-bold">{ac.role_on_trip}</span>
                   </div>
                 ))}
               </div>
@@ -239,7 +239,7 @@ export function DispatchPage() {
         <div className="hidden lg:block absolute top-4 right-4 z-10 w-72 bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl shadow-lg p-4 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><Bus size={18} /></div>
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center"><Bus size={18} /></div>
               <div>
                 <div className="text-xs font-bold text-slate-900 truncate max-w-[140px]">{activeTrip.bus_type_name}</div>
                 <div className="text-[11px] text-slate-500">{activeBus?.status || 'Unassigned'}</div>
@@ -261,15 +261,15 @@ export function DispatchPage() {
       )}
 
       {/* Floating Bottom-Right Dark Filing / Compliance Approval Card */}
-      <div className="hidden lg:block absolute bottom-14 right-4 z-10 w-72 bg-[#0F172A] text-white rounded-2xl shadow-xl p-4 space-y-2.5 border border-slate-700">
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-bold">
+      <div className="hidden lg:block absolute bottom-14 right-4 z-10 w-72 bg-[#0c1219] text-white rounded-2xl shadow-xl p-4 space-y-2.5 border border-slate-800">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 text-[10px] font-bold">
           <ShieldCheck size={12} /> Compliance & Dispatch
         </div>
         <div className="text-sm font-bold">Departure Approval</div>
         <div className="text-xs text-slate-400">Check bus FIT papers, driver licence & rest ({readinessSteps}/3 ready)</div>
         <div className="grid grid-cols-3 gap-1.5 pt-1">
           {[0, 1, 2].map((step) => (
-            <div key={step} className={`h-1.5 rounded-full ${step < readinessSteps ? 'bg-blue-500' : 'bg-slate-700'}`} />
+            <div key={step} className={`h-1.5 rounded-full ${step < readinessSteps ? 'bg-teal-500' : 'bg-slate-700'}`} />
           ))}
         </div>
       </div>

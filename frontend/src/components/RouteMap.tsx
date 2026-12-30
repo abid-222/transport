@@ -65,10 +65,10 @@ export function RouteMap({ stops, heightClass = 'h-[420px] lg:h-[620px]' }: Rout
 
     const latlngs: L.LatLngExpression[] = validStops.map((s) => [s.latitude, s.longitude])
 
-    // Blue highway route polyline
+    // Brand teal highway route polyline
     if (latlngs.length >= 2) {
       L.polyline(latlngs, {
-        color: '#2563EB',
+        color: '#0f766e',
         weight: 5,
         opacity: 0.9,
         lineJoin: 'round',
@@ -81,16 +81,16 @@ export function RouteMap({ stops, heightClass = 'h-[420px] lg:h-[620px]' }: Rout
         radius: isOrigin ? 10 : 7,
         color: '#ffffff',
         weight: 3,
-        fillColor: isOrigin ? '#2563EB' : '#0F172A',
+        fillColor: isOrigin ? '#0f766e' : '#0c1219',
         fillOpacity: 1,
       }).addTo(layer)
 
       if (isOrigin) {
         L.circleMarker([s.latitude, s.longitude], {
           radius: 18,
-          color: '#2563EB',
+          color: '#0f766e',
           weight: 1.5,
-          fillColor: '#2563EB',
+          fillColor: '#0f766e',
           fillOpacity: 0.18,
         }).addTo(layer)
       }
@@ -110,5 +110,5 @@ export function RouteMap({ stops, heightClass = 'h-[420px] lg:h-[620px]' }: Rout
     }
   }, [stops])
 
-  return <div ref={containerRef} className={`w-full ${heightClass} rounded-2xl z-0 bg-sky-50`} />
+  return <div ref={containerRef} className={`w-full ${heightClass} rounded-2xl z-0 bg-stone-100`} />
 }

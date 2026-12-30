@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Clock, Flame, MapPin, Search, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Clock, Flame, MapPin, Search, Ticket, X } from 'lucide-react'
 import { MapStopPoint, RouteMap } from '../components/RouteMap'
 import { SeatMap2D, SeatNode } from '../components/SeatMap2D'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -77,6 +77,7 @@ export function BookingPage() {
   const [filterToCity, setFilterToCity] = useState('')
   const [filterClass, setFilterClass] = useState('ALL')
   const [filterWindow, setFilterWindow] = useState<'LIVE_2H' | 'ALL' | 'NEXT_6H' | 'OMIT_RISK'>('LIVE_2H')
+  const [tripFinderOpen, setTripFinderOpen] = useState(true)
 
   const { data: trips = [], isLoading: tripsLoading } = useQuery({
     queryKey: ['trips', 'booking'],
@@ -120,6 +121,7 @@ export function BookingPage() {
     setSelectedTripId(t.id)
     setSelectedSeats([])
     setErr(null)
+    setTripFinderOpen(false)
     if (t.stops && t.stops.length >= 2) {
       setFromStop(t.stops[0].sequence_no)
       setToStop(t.stops[t.stops.length - 1].sequence_no)
@@ -258,32 +260,94 @@ export function BookingPage() {
     <div className="space-y-5">
       <PageHeader
         title={en.nav.booking}
-        subtitle="Select a trip, choose boarding & drop-off stops, pick seats in 2D or 3D, and issue Ed25519 QR ticket."
+        subtitle="1. Pick live trip  ·  2. Select seats (2D/3D)  ·  3. Issue QR ticket"
         actions={
-          <div className="inline-flex rounded-lg border border-stone-300 bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => setView3D(false)}
-              className={`min-h-[40px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
-                !view3D ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-stone-50'
-              }`}
-            >
-              {en.booking.seatMap2D}
-            </button>
-            <button
-              type="button"
-              onClick={open3D}
-              className={`min-h-[40px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
-                view3D ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-stone-50'
-              }`}
-            >
-              {en.booking.seatMap3D}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedTrip && (
+              <button
+                type="button"
+                onClick={() => setTripFinderOpen((v) => !v)}
+                className="min-h-[40px] px-3 rounded-lg border border-stone-300 bg-white text-xs font-semibold text-slate-700 hover:bg-stone-50 inline-flex items-center gap-1.5"
+              >
+                {tripFinderOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                {tripFinderOpen ? 'Hide Trip List' : 'Change Trip'}
+              </button>
+            )}
+            <div className="inline-flex rounded-lg border border-stone-300 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setView3D(false)}
+                className={`min-h-[40px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+                  !view3D ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-stone-50'
+                }`}
+              >
+                {en.booking.seatMap2D}
+              </button>
+              <button
+                type="button"
+                onClick={open3D}
+                className={`min-h-[40px] px-3.5 rounded-md text-xs font-semibold transition-colors ${
+                  view3D ? 'bg-teal-700 text-white' : 'text-slate-700 hover:bg-stone-50'
+                }`}
+              >
+                {en.booking.seatMap3D}
+              </button>
+            </div>
           </div>
         }
       />
 
-      {tripsLoading ? (
+      {/* Clerk 3-Step Workflow Bar */}
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { step: '1. Trip', done: !!selectedTrip, active: !selectedTrip },
+          { step: '2. Seats', done: selectedSeats.length > 0, active: !!selectedTrip && selectedSeats.length === 0 },
+          { step: '3. Issue', done: false, active: selectedSeats.length > 0 },
+        ].map((s) => (
+          <div
+            key={s.step}
+            className={`px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between ${
+              s.done
+                ? 'bg-teal-50 border-teal-300 text-teal-800'
+                : s.active
+                  ? 'bg-white border-teal-600 text-slate-900 shadow-xs'
+                  : 'bg-stone-100/70 border-stone-200 text-slate-500'
+            }`}
+          >
+            <span>{s.step}</span>
+            {s.done && <CheckCircle2 size={14} className="text-teal-700" />}
+          </div>
+        ))}
+      </div>
+
+      {/* Selected Trip Summary Banner (when trip list is collapsed) */}
+      {selectedTrip && !tripFinderOpen && (
+        <Panel className="p-3.5 bg-teal-50/50 border-teal-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0">
+              <Ticket size={17} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 truncate flex items-center gap-2">
+                {selectedTrip.route_name}
+                <StatusBadge label={selectedTrip.bus_class} tone="info" />
+              </div>
+              <div className="text-xs text-slate-600 font-mono">
+                {formatDhakaTime(selectedTrip.departure_utc)} · {selectedTrip.bus_type_name} · {selectedTrip.booked_seats ?? 0}/{selectedTrip.total_seats ?? 40} sold
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTripFinderOpen(true)}
+            className="min-h-[38px] px-3 rounded-lg bg-white border border-stone-300 text-xs font-semibold text-slate-700 hover:border-teal-600 hover:text-teal-700"
+          >
+            Switch Trip
+          </button>
+        </Panel>
+      )}
+
+      {!tripFinderOpen ? null : tripsLoading ? (
         <Panel className="p-4 text-sm text-slate-500">{en.common.loading}</Panel>
       ) : trips.length === 0 ? (
         <Panel className="p-6 text-sm text-slate-500 text-center">No scheduled trips available.</Panel>
@@ -597,13 +661,33 @@ export function BookingPage() {
                 </button>
               )}
             </div>
-            <div className="text-xs text-slate-600 space-y-1 bg-stone-50 p-3 rounded-lg border border-stone-200">
-              <div>
-                Route: <span className="font-semibold text-slate-900">{selectedTrip.route_name}</span>
+            <div className="text-xs text-slate-600 space-y-2 bg-stone-50 p-3 rounded-xl border border-stone-200">
+              <div className="flex items-center justify-between">
+                <span>Segment</span>
+                <span className="font-semibold text-slate-900">{fromName} → {toName}</span>
               </div>
               <div>
-                Selected seats: <span className="font-semibold text-slate-900">{selectedSeats.length}</span> · Total:{' '}
-                <span className="font-bold font-mono tabular-nums text-teal-800">
+                <div className="mb-1">Selected Seats ({selectedSeats.length})</div>
+                {selectedSeats.length === 0 ? (
+                  <span className="text-[11px] text-slate-400">Tap seats on the 2D/3D map</span>
+                ) : (
+                  <div className="flex flex-wrap gap-1">
+                    {seats
+                      .filter((s) => selectedSeats.includes(s.seat_id))
+                      .map((s) => (
+                        <span
+                          key={s.seat_id}
+                          className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-mono text-[11px] font-bold"
+                        >
+                          {s.seat_label}
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
+              <div className="pt-1.5 border-t border-stone-200 flex items-center justify-between">
+                <span className="font-semibold text-slate-700">Net Payable</span>
+                <span className="text-base font-extrabold font-mono tabular-nums text-teal-800">
                   {formatBDT(Math.max(0, selectedSeats.length * unitFare - Math.round((Number(discountBdt) || 0) * 100)))}
                 </span>
               </div>

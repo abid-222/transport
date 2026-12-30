@@ -35,6 +35,12 @@ const CORRIDORS = [
   { route: 'Dhaka — Rajshahi', time: '5h 40m', coaches: 'AC · Non-AC' },
 ]
 
+const FLEET_CLASSES = [
+  { name: 'Scania AC Coach', badge: '2×2 Luxury', tone: 'bg-teal-500/20 text-teal-300 border-teal-500/30' },
+  { name: 'Hino Non-AC', badge: 'Highway Express', tone: 'bg-sky-500/20 text-sky-300 border-sky-500/30' },
+  { name: 'Double-Deck Sleeper', badge: 'Upper & Lower', tone: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
+]
+
 export function LoginPage() {
   const { login, user } = useAuth()
   const navigate = useNavigate()
@@ -105,52 +111,68 @@ export function LoginPage() {
         </nav>
       </header>
 
-      {/* Clean Hero + Glassmorphic Login Card */}
+      {/* Atmospheric Dark Hero + Glassmorphic Login Card */}
       <section className="relative overflow-hidden py-12 sm:py-16 lg:py-20 px-4 sm:px-8 border-b border-white/10">
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 20% 75%, rgba(245, 158, 11, 0.18), transparent 45%), radial-gradient(circle at 75% 25%, rgba(15, 118, 110, 0.30), transparent 50%), linear-gradient(135deg, #090e14 0%, #0f1b24 55%, #16222c 100%)',
+              'radial-gradient(circle at 18% 72%, rgba(245, 158, 11, 0.16), transparent 44%), radial-gradient(circle at 76% 24%, rgba(15, 118, 110, 0.34), transparent 50%), linear-gradient(135deg, #070b10 0%, #0d1720 55%, #13222b 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0 opacity-[0.07] pointer-events-none"
+          style={{
+            backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
           }}
         />
 
         <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* Left Hero Copy — Crisp & Concise */}
-          <div className="lg:col-span-7 space-y-6">
+          {/* Left Hero Copy + Live Fleet Showcase Strip */}
+          <div className="lg:col-span-7 space-y-6 animate-fade-up">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-600/20 border border-teal-500/30 text-teal-300 text-xs font-semibold">
-              <ShieldCheck size={14} /> Intercity Operations Portal
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> Intercity Operations Portal
             </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-white">
+            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-white">
               Smart Fleet. <span className="text-amber-400">Live Dispatch.</span>
             </h1>
             <p className="text-sm sm:text-base text-slate-300 max-w-lg">
               Counter ticketing, 3D seat selection, departure control, parcel cargo, and owner settlements.
             </p>
 
-            <div className="grid grid-cols-2 gap-3 pt-1 max-w-lg">
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-white/5 border border-white/10">
-                <Clock size={16} className="text-amber-400 shrink-0" />
-                <span className="text-xs font-semibold text-white">24/7 Live Dispatch</span>
+            {/* Sleek Fleet Classes Preview */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              {FLEET_CLASSES.map((fc) => (
+                <div key={fc.name} className="p-3 rounded-xl bg-white/[0.04] border border-white/10 backdrop-blur-sm">
+                  <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${fc.tone}`}>
+                    {fc.badge}
+                  </span>
+                  <div className="text-xs font-bold text-white mt-2">{fc.name}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <Clock size={14} className="text-amber-400 shrink-0" /> 24/7 Dispatch
               </div>
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-white/5 border border-white/10">
-                <Bus size={16} className="text-teal-300 shrink-0" />
-                <span className="text-xs font-semibold text-white">AC · Non-AC · Sleeper</span>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <ShieldCheck size={14} className="text-teal-300 shrink-0" /> Ed25519 QR
               </div>
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-white/5 border border-white/10">
-                <ShieldCheck size={16} className="text-teal-300 shrink-0" />
-                <span className="text-xs font-semibold text-white">Ed25519 QR Tickets</span>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <Bus size={14} className="text-teal-300 shrink-0" /> 2D &amp; 3D Seats
               </div>
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-white/5 border border-white/10">
-                <Globe size={16} className="text-amber-400 shrink-0" />
-                <span className="text-xs font-semibold text-white">10+ Routes · 11 Hubs</span>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <Globe size={14} className="text-amber-400 shrink-0" /> 11 Hubs
               </div>
             </div>
           </div>
 
           {/* Right Glassmorphic Card: Staff Login */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 p-6 sm:p-7 shadow-2xl">
+          <div className="lg:col-span-5 animate-fade-up">
+            <div className="relative rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 p-6 sm:p-7 shadow-2xl overflow-hidden">
+              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-teal-400 via-emerald-400 to-amber-400" />
               <div className="flex items-center justify-between gap-2 mb-5">
                 <h2 className="text-xl font-bold text-white">
                   {cardTab === 'login' ? 'Staff Login' : 'Active Routes'}
@@ -289,19 +311,19 @@ export function LoginPage() {
             </h2>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200">
+            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
               <div className="text-xl font-extrabold text-teal-700 font-mono">10+</div>
               <div className="text-[11px] font-semibold text-slate-600">Routes</div>
             </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200">
+            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
               <div className="text-xl font-extrabold text-teal-700 font-mono">11</div>
               <div className="text-[11px] font-semibold text-slate-600">Terminals</div>
             </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200">
+            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
               <div className="text-xl font-extrabold text-teal-700 font-mono">3D</div>
               <div className="text-[11px] font-semibold text-slate-600">Seat Maps</div>
             </div>
-            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200">
+            <div className="px-4 py-3 rounded-xl bg-white border border-stone-200 shadow-xs">
               <div className="text-xl font-extrabold text-teal-700 font-mono">PWA</div>
               <div className="text-[11px] font-semibold text-slate-600">Offline Sync</div>
             </div>
@@ -312,7 +334,7 @@ export function LoginPage() {
       {/* Compact Services Grid */}
       <section id="services" className="bg-white text-slate-900 py-10 px-4 sm:px-8 border-b border-stone-200">
         <div className="max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 flex items-start gap-3">
+          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
               <Bus size={17} />
             </div>
@@ -321,7 +343,7 @@ export function LoginPage() {
               <p className="text-xs text-slate-600 mt-0.5">Segment lock &amp; 80mm QR print</p>
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 flex items-start gap-3">
+          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
               <Package size={17} />
             </div>
@@ -330,7 +352,7 @@ export function LoginPage() {
               <p className="text-xs text-slate-600 mt-0.5">QR labels &amp; OTP delivery</p>
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 flex items-start gap-3">
+          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
               <Wrench size={17} />
             </div>
@@ -339,7 +361,7 @@ export function LoginPage() {
               <p className="text-xs text-slate-600 mt-0.5">Job cards &amp; 30/15/7d alerts</p>
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 flex items-start gap-3">
+          <div className="p-4 rounded-xl bg-[#f5f5f4] border border-stone-200 hover:border-teal-300 transition-colors flex items-start gap-3">
             <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
               <Headphones size={17} />
             </div>

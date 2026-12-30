@@ -125,6 +125,35 @@ async def create_terminal(
     return {"id": str(t.id), "code": t.code, "name": t.name, "city": t.city}
 
 
+@router.put("/terminals/{terminal_id}")
+async def update_terminal(
+    terminal_id: uuid.UUID,
+    body: TerminalCreate,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    t = (await db.execute(select(Terminal).where(Terminal.id == terminal_id))).scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    for k, v in body.model_dump().items():
+        setattr(t, k, v)
+    await db.commit()
+    return {"id": str(t.id), "code": t.code, "name": t.name, "city": t.city}
+
+
+@router.delete("/terminals/{terminal_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_terminal(
+    terminal_id: uuid.UUID,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    t = (await db.execute(select(Terminal).where(Terminal.id == terminal_id))).scalar_one_or_none()
+    if not t:
+        raise HTTPException(status_code=404, detail="Terminal not found")
+    await db.delete(t)
+    await db.commit()
+
+
 @router.get("/counters")
 async def list_counters(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Counter).order_by(Counter.code))).scalars().all()
@@ -220,6 +249,19 @@ async def create_route(
     return {"id": str(route.id), "code": route.code, "is_long_trip": is_long}
 
 
+@router.delete("/routes/{route_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_route(
+    route_id: uuid.UUID,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    r = (await db.execute(select(Route).where(Route.id == route_id))).scalar_one_or_none()
+    if not r:
+        raise HTTPException(status_code=404, detail="Route not found")
+    await db.delete(r)
+    await db.commit()
+
+
 @router.post("/permits", status_code=status.HTTP_201_CREATED)
 async def create_route_permit(
     body: RoutePermitCreate,
@@ -271,6 +313,19 @@ async def create_fare_chart(
     )
     await db.commit()
     return {"id": str(chart.id), "name": chart.name}
+
+
+@router.delete("/fare-charts/{chart_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_fare_chart(
+    chart_id: uuid.UUID,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    c = (await db.execute(select(FareChart).where(FareChart.id == chart_id))).scalar_one_or_none()
+    if not c:
+        raise HTTPException(status_code=404, detail="Fare chart not found")
+    await db.delete(c)
+    await db.commit()
 
 
 @router.post("/fare-rules", status_code=status.HTTP_201_CREATED)

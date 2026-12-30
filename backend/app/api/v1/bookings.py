@@ -29,7 +29,7 @@ def segments_overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
 
-async def expire_stale_holds(db: AsyncSession, trip_id: uuid.UUID) -> None:
+async def expire_stale_holds(db: AsyncSession, trip_id: uuid.UUID) -> bool:
     """Expire stale HELD and PHONE_HOLD bookings in the same transaction before inserting."""
     now = datetime.now(timezone.utc)
     stale_bookings = (
@@ -44,7 +44,7 @@ async def expire_stale_holds(db: AsyncSession, trip_id: uuid.UUID) -> None:
     ).scalars().all()
 
     if not stale_bookings:
-        return
+        return False
     stale_ids = [b.id for b in stale_bookings]
     for b in stale_bookings:
         b.status = "EXPIRED"
@@ -54,6 +54,7 @@ async def expire_stale_holds(db: AsyncSession, trip_id: uuid.UUID) -> None:
     ).scalars().all()
     for s in seats:
         s.status = "RELEASED"
+    return True
 
 
 class HoldRequest(BaseModel):
@@ -122,8 +123,9 @@ async def get_trip_seat_map(
     _: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await expire_stale_holds(db, trip_id)
-    await db.commit()
+    expired_any = await expire_stale_holds(db, trip_id)
+    if expired_any:
+        await db.commit()
 
     trip = (await db.execute(select(Trip).where(Trip.id == trip_id))).scalar_one_or_none()
     if not trip:

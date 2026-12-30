@@ -18,15 +18,28 @@ interface SettlementItem {
   status: string
 }
 
+interface ExpenseItem {
+  id: string
+  category: string
+  amount_poisha: number
+  status: string
+}
+
 export function AccountsPage() {
   const qc = useQueryClient()
   const [ownerId, setOwnerId] = useState('')
   const [start, setStart] = useState('2026-12-01')
   const [end, setEnd] = useState('2026-12-31')
+  const [payrollMonth, setPayrollMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [msg, setMsg] = useState<string | null>(null)
 
   const { data = [], isLoading, error } = useQuery({
     queryKey: ['owner-settlements'],
     queryFn: () => apiFetch<SettlementItem[]>('/accounts/owner-settlements'),
+  })
+  const { data: expenses = [] } = useQuery({
+    queryKey: ['trip-expenses'],
+    queryFn: () => apiFetch<ExpenseItem[]>('/accounts/expenses'),
   })
   const { data: owners = [] } = useQuery({
     queryKey: ['owners'],
@@ -47,9 +60,33 @@ export function AccountsPage() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['owner-settlements'] }),
   })
 
+  const approveExpMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/accounts/expenses/${id}/approve`, { method: 'POST' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['trip-expenses'] }),
+  })
+
+  const payrollMut = useMutation({
+    mutationFn: () => apiFetch<{ total_net_poisha: number }>(`/accounts/payroll/${payrollMonth}`, { method: 'POST' }),
+    onSuccess: (r) => setMsg(`Payroll generated for ${payrollMonth}: Total Net ${formatBDT(r.total_net_poisha)}`),
+    onError: (e: Error) => setMsg(`Error: ${e.message}`),
+  })
+
   return (
-    <div className="space-y-5">
-      <PageHeader title="Accounts & Owner Settlements" subtitle="Commission & fixed-rent owner statements, trip expenses, and P&L." />
+    <div className="space-y-6">
+      <PageHeader
+        title="Accounts, Payroll & Owner Settlements"
+        subtitle="Commission & fixed-rent owner statements, trip expense approvals, and monthly crew payroll."
+        actions={
+          <div className="flex items-center gap-2">
+            <input type="month" value={payrollMonth} onChange={(e) => setPayrollMonth(e.target.value)} className="min-h-[40px] px-3 rounded-lg border border-stone-300 bg-white text-sm" />
+            <button type="button" onClick={() => payrollMut.mutate()} className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">
+              Run Payroll
+            </button>
+          </div>
+        }
+      />
+
+      {msg && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">{msg}</div>}
 
       <Panel className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
         <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
@@ -58,12 +95,7 @@ export function AccountsPage() {
         </select>
         <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
         <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
-        <button
-          type="button"
-          disabled={!ownerId || genMut.isPending}
-          onClick={() => genMut.mutate()}
-          className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
-        >
+        <button type="button" disabled={!ownerId || genMut.isPending} onClick={() => genMut.mutate()} className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50">
           Generate Statement
         </button>
       </Panel>
@@ -85,11 +117,7 @@ export function AccountsPage() {
             header: 'Action',
             render: (r) =>
               r.status === 'DRAFT' ? (
-                <button
-                  type="button"
-                  onClick={() => closeMut.mutate(r.id)}
-                  className="min-h-[36px] px-3 rounded bg-slate-900 text-white text-xs font-semibold"
-                >
+                <button type="button" onClick={() => closeMut.mutate(r.id)} className="min-h-[36px] px-3 rounded bg-slate-900 text-white text-xs font-semibold">
                   Close & Lock
                 </button>
               ) : (
@@ -98,6 +126,31 @@ export function AccountsPage() {
           },
         ]}
       />
+
+      <div className="space-y-2">
+        <h2 className="text-base font-bold text-slate-900">Trip Expense Approvals</h2>
+        <ResponsiveList
+          data={expenses}
+          rowKey={(r) => r.id}
+          columns={[
+            { key: 'cat', header: 'Category', render: (r) => r.category },
+            { key: 'amt', header: 'Amount', render: (r) => <span className="font-mono tabular-nums">{formatBDT(r.amount_poisha)}</span> },
+            { key: 'st', header: 'Status', render: (r) => <StatusBadge label={r.status} tone={r.status === 'APPROVED' ? 'success' : 'warning'} /> },
+            {
+              key: 'app',
+              header: 'Approve',
+              render: (r) =>
+                r.status === 'PENDING' ? (
+                  <button type="button" onClick={() => approveExpMut.mutate(r.id)} className="min-h-[36px] px-3 rounded bg-teal-700 text-white text-xs font-semibold">
+                    Approve
+                  </button>
+                ) : (
+                  '—'
+                ),
+            },
+          ]}
+        />
+      </div>
     </div>
   )
 }

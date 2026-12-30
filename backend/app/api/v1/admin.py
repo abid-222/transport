@@ -95,6 +95,20 @@ async def create_user(
     return {"id": str(user.id), "email": user.email, "roles": body.roles}
 
 
+@router.patch("/users/{user_id}/toggle-active")
+async def toggle_user_active(
+    user_id: uuid.UUID,
+    _: User = Depends(require_roles("super_admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not u:
+        raise HTTPException(status_code=404, detail="User not found")
+    u.is_active = not u.is_active
+    await db.commit()
+    return {"id": str(u.id), "is_active": u.is_active}
+
+
 @router.get("/audit-logs")
 async def list_audit_logs(
     limit: int = 100,

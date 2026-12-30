@@ -47,6 +47,11 @@ export function FleetCrewPage() {
     },
   })
 
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/fleet/crew/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['crew'] }),
+  })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -85,6 +90,19 @@ export function FleetCrewPage() {
           { key: 'phone', header: 'Phone', render: (r) => <span className="font-mono">{r.phone}</span> },
           { key: 'lic', header: 'Licence Expiry', render: (r) => <span className="font-mono tabular-nums">{r.licence_valid_to ?? '—'}</span> },
           { key: 'rest', header: 'Rest Until', render: (r) => <span className="font-mono tabular-nums">{formatDhakaTime(r.rest_until)}</span> },
+          {
+            key: 'del',
+            header: 'Remove',
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() => deleteMut.mutate(r.id)}
+                className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
+              >
+                Delete
+              </button>
+            ),
+          },
         ]}
       />
     </div>

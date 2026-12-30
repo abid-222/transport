@@ -61,7 +61,7 @@ export function BookingPage() {
 
   const selectedTrip = trips.find((t) => t.id === selectedTripId) ?? null
 
-  const { data: seatData, refetch: refetchSeats } = useQuery({
+  const { data: seatData, isLoading: seatsLoading, error: seatsError, refetch: refetchSeats } = useQuery({
     queryKey: ['trip-seats', selectedTripId, fromStop, toStop],
     enabled: !!selectedTripId,
     queryFn: () =>
@@ -284,7 +284,13 @@ export function BookingPage() {
               {fallbackNote && <span className="w-full text-xs text-amber-700">{fallbackNote}</span>}
             </Panel>
 
-            {view3D ? (
+            {seatsLoading ? (
+              <Panel className="p-8 text-center text-sm text-slate-500">Loading seat map...</Panel>
+            ) : seatsError ? (
+              <div role="alert" className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+                Failed to load seats: {seatsError instanceof Error ? seatsError.message : 'Error'}
+              </div>
+            ) : view3D ? (
               <Suspense
                 fallback={
                   <div className="h-[360px] rounded-xl bg-slate-900 text-slate-200 flex items-center justify-center text-sm">

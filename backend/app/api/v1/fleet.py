@@ -138,6 +138,19 @@ async def create_bus_type(
     return {"id": str(bt.id), "code": bt.code, "total_seats": bt.total_seats}
 
 
+@router.delete("/bus-types/{bus_type_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_bus_type(
+    bus_type_id: uuid.UUID,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    bt = (await db.execute(select(BusType).where(BusType.id == bus_type_id))).scalar_one_or_none()
+    if not bt:
+        raise HTTPException(status_code=404, detail="Bus type not found")
+    await db.delete(bt)
+    await db.commit()
+
+
 @router.get("/owners")
 async def list_owners(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Owner).order_by(Owner.name))).scalars().all()
@@ -226,6 +239,19 @@ async def update_bus_status(
     return {"id": str(bus.id), "status": bus.status}
 
 
+@router.delete("/buses/{bus_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_bus(
+    bus_id: uuid.UUID,
+    _: User = Depends(require_roles("ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    b = (await db.execute(select(Bus).where(Bus.id == bus_id))).scalar_one_or_none()
+    if not b:
+        raise HTTPException(status_code=404, detail="Bus not found")
+    await db.delete(b)
+    await db.commit()
+
+
 @router.post("/bus-documents", status_code=status.HTTP_201_CREATED)
 async def add_bus_document(
     body: BusDocumentCreate,
@@ -266,6 +292,19 @@ async def create_crew_member(
     db.add(cm)
     await db.commit()
     return {"id": str(cm.id), "full_name": cm.full_name}
+
+
+@router.delete("/crew/{crew_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_crew_member(
+    crew_id: uuid.UUID,
+    _: User = Depends(require_roles("crew_roster", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    cm = (await db.execute(select(CrewMember).where(CrewMember.id == crew_id))).scalar_one_or_none()
+    if not cm:
+        raise HTTPException(status_code=404, detail="Crew member not found")
+    await db.delete(cm)
+    await db.commit()
 
 
 @router.post("/crew-leaves", status_code=status.HTTP_201_CREATED)

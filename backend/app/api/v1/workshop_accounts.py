@@ -128,6 +128,23 @@ async def create_job_card(
     return {"id": str(jc.id), "status": jc.status}
 
 
+@router.get("/workshop/parts")
+async def list_parts(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(WorkshopPart).order_by(WorkshopPart.name))).scalars().all()
+    return [
+        {
+            "id": str(p.id),
+            "sku": p.sku,
+            "name": p.name,
+            "unit": p.unit,
+            "stock_qty": p.stock_qty,
+            "min_stock_qty": p.min_stock_qty,
+            "unit_cost_poisha": p.unit_cost_poisha,
+        }
+        for p in rows
+    ]
+
+
 @router.post("/workshop/parts", status_code=status.HTTP_201_CREATED)
 async def create_part(
     body: PartCreate,
@@ -163,6 +180,25 @@ async def consume_part(
     )
     await db.commit()
     return {"part_id": str(part.id), "remaining_stock": part.stock_qty, "low_stock": part.stock_qty <= part.min_stock_qty}
+
+
+@router.get("/workshop/tyres")
+async def list_tyres(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Tyre).order_by(Tyre.serial_no))).scalars().all()
+    return [
+        {
+            "id": str(t.id),
+            "serial_no": t.serial_no,
+            "brand": t.brand,
+            "bus_id": str(t.bus_id) if t.bus_id else None,
+            "position": t.position,
+            "purchase_cost_poisha": t.purchase_cost_poisha,
+            "installed_km": t.installed_km,
+            "removed_km": t.removed_km,
+            "status": t.status,
+        }
+        for t in rows
+    ]
 
 
 @router.post("/workshop/tyres", status_code=status.HTTP_201_CREATED)
@@ -226,6 +262,24 @@ async def compliance_alerts(
             alerts.append({"kind": "SERVICE_DUE", "registration_no": b.registration_no, "entity_id": str(b.id), "km_to_service": b.next_service_km - b.odometer_km})
 
     return alerts
+
+
+@router.get("/expenses")
+async def list_expenses(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(TripExpense).order_by(TripExpense.created_at.desc()).limit(100))).scalars().all()
+    return [
+        {
+            "id": str(e.id),
+            "trip_id": str(e.trip_id),
+            "category": e.category,
+            "amount_poisha": e.amount_poisha,
+            "litres": e.litres,
+            "odometer_km": e.odometer_km,
+            "status": e.status,
+            "created_at": e.created_at.isoformat(),
+        }
+        for e in rows
+    ]
 
 
 @router.post("/expenses", status_code=status.HTTP_201_CREATED)

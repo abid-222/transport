@@ -212,6 +212,19 @@ async def list_trips(
     return out
 
 
+@router.delete("/trips/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_trip(
+    trip_id: uuid.UUID,
+    _: User = Depends(require_roles("central_dispatcher", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    trip = (await db.execute(select(Trip).where(Trip.id == trip_id))).scalar_one_or_none()
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    await db.delete(trip)
+    await db.commit()
+
+
 @router.post("/trips/{trip_id}/assign-bus")
 async def assign_bus_to_trip(
     trip_id: uuid.UUID,

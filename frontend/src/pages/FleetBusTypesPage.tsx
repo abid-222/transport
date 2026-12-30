@@ -48,6 +48,11 @@ export function FleetBusTypesPage() {
     },
   })
 
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/fleet/bus-types/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['bus-types'] }),
+  })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -91,6 +96,19 @@ export function FleetBusTypesPage() {
           { key: 'layout', header: 'Layout', render: (r) => r.layout_type },
           { key: 'seats', header: 'Seats', render: (r) => <span className="font-mono tabular-nums">{r.total_seats}</span> },
           { key: 'deck', header: 'Decks', render: (r) => (r.has_upper_deck ? 'Lower + Upper' : 'Single') },
+          {
+            key: 'del',
+            header: 'Remove',
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() => deleteMut.mutate(r.id)}
+                className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
+              >
+                Delete
+              </button>
+            ),
+          },
         ]}
       />
     </div>

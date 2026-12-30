@@ -48,6 +48,11 @@ export function FleetBusesPage() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['buses'] }),
   })
 
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/fleet/buses/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['buses'] }),
+  })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -107,6 +112,13 @@ export function FleetBusesPage() {
                     {st}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => deleteMut.mutate(r.id)}
+                  className="min-h-[36px] px-2 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
+                >
+                  Delete
+                </button>
               </div>
             ),
           },

@@ -53,6 +53,11 @@ export function AdminUsersPage() {
     onError: (e: Error) => setErr(e.message),
   })
 
+  const toggleMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/admin/users/${id}/toggle-active`, { method: 'PATCH' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin-users'] }),
+  })
+
   return (
     <div className="space-y-6">
       <PageHeader title="Users, Roles & Audit Log" subtitle="Manage staff accounts and review security/money audit trails." />
@@ -85,6 +90,21 @@ export function AdminUsersPage() {
           { key: 'email', header: 'Email', render: (r) => r.email },
           { key: 'phone', header: 'Phone', render: (r) => <span className="font-mono">{r.phone}</span> },
           { key: 'roles', header: 'Roles', render: (r) => r.roles.join(', ') },
+          {
+            key: 'act',
+            header: 'Status',
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() => toggleMut.mutate(r.id)}
+                className={`min-h-[36px] px-3 rounded border text-xs font-semibold ${
+                  r.is_active ? 'border-emerald-200 text-emerald-700 bg-emerald-50' : 'border-red-200 text-red-700 bg-red-50'
+                }`}
+              >
+                {r.is_active ? 'Active (Disable)' : 'Disabled (Enable)'}
+              </button>
+            ),
+          },
         ]}
       />
 

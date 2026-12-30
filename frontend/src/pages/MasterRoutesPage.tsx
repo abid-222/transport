@@ -66,6 +66,12 @@ export function MasterRoutesPage() {
     onError: (e: Error) => setErr(e.message),
   })
 
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/master/routes/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['routes'] }),
+    onError: (e: Error) => setErr(e.message),
+  })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -113,6 +119,19 @@ export function MasterRoutesPage() {
             header: 'Crew Rule',
             render: (r) => (
               <StatusBadge label={r.is_long_trip ? '2 Drivers' : '1 Driver'} tone={r.is_long_trip ? 'warning' : 'neutral'} />
+            ),
+          },
+          {
+            key: 'del',
+            header: 'Remove',
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() => deleteMut.mutate(r.id)}
+                className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
+              >
+                Delete
+              </button>
             ),
           },
         ]}

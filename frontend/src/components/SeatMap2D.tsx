@@ -45,7 +45,8 @@ function stateIcon(state: string) {
 
 export function SeatMap2D({ seats, selectedIds, onToggleSeat }: SeatMap2DProps) {
   const decks = Array.from(new Set(seats.map((s) => s.deck)))
-  const [activeDeck, setActiveDeck] = useState<'LOWER' | 'UPPER'>(decks[0] ?? 'LOWER')
+  const [preferredDeck, setActiveDeck] = useState<'LOWER' | 'UPPER'>('LOWER')
+  const activeDeck = decks.includes(preferredDeck) ? preferredDeck : (decks[0] ?? 'LOWER')
 
   const deckSeats = seats.filter((s) => s.deck === activeDeck)
   const rows = Array.from(new Set(deckSeats.map((s) => s.row_no))).sort((a, b) => a - b)

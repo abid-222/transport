@@ -75,6 +75,15 @@ export function SchedulesPage() {
     onError: (e: Error) => setMsg(`Error: ${e.message}`),
   })
 
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/schedules/trips/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      setMsg('Trip deleted.')
+      void qc.invalidateQueries({ queryKey: ['trips', serviceDate] })
+    },
+    onError: (e: Error) => setMsg(`Error: ${e.message}`),
+  })
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -143,6 +152,19 @@ export function SchedulesPage() {
           { key: 'kind', header: 'Kind', render: (r) => r.trip_kind },
           { key: 'bus', header: 'Assigned Bus', render: (r) => r.bus_registration_no ?? 'Unassigned' },
           { key: 'status', header: 'Status', render: (r) => <StatusBadge label={r.status} tone="info" /> },
+          {
+            key: 'del',
+            header: 'Remove',
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() => deleteMut.mutate(r.id)}
+                className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
+              >
+                Delete
+              </button>
+            ),
+          },
         ]}
       />
     </div>

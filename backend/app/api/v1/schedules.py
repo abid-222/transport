@@ -308,6 +308,44 @@ async def get_trip_crew(
     ]
 
 
+class TripUpdate(BaseModel):
+    service_date: date | None = None
+    departure_utc: datetime | None = None
+    bay_no: str | None = None
+    trip_kind: str | None = None
+    status: str | None = None
+
+
+@router.patch("/trips/{trip_id}")
+async def update_trip(
+    trip_id: uuid.UUID,
+    body: TripUpdate,
+    _: User = Depends(require_roles("central_dispatcher", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    trip = (await db.execute(select(Trip).where(Trip.id == trip_id))).scalar_one_or_none()
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    if body.service_date is not None:
+        trip.service_date = body.service_date
+    if body.departure_utc is not None:
+        dep = body.departure_utc
+        if dep.tzinfo is None:
+            dep = dep.replace(tzinfo=timezone.utc)
+        trip.departure_utc = dep
+        route = (await db.execute(select(Route).where(Route.id == trip.route_id))).scalar_one_or_none()
+        dur = route.estimated_duration_min if route else 300
+        trip.arrival_utc_est = dep + timedelta(minutes=dur)
+    if body.bay_no is not None:
+        trip.bay_no = body.bay_no
+    if body.trip_kind is not None:
+        trip.trip_kind = body.trip_kind
+    if body.status is not None:
+        trip.status = body.status
+    await db.commit()
+    return {"id": str(trip.id), "status": trip.status}
+
+
 @router.delete("/trips/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_trip(
     trip_id: uuid.UUID,

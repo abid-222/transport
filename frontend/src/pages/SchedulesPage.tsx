@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, MapPin, Trash2 } from 'lucide-react'
+import { CalendarPlus, Clock, MapPin, Pencil, Trash2, X } from 'lucide-react'
 import { ResponsiveList } from '../components/ResponsiveList'
 import { useToast } from '../components/Toast'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -25,10 +25,38 @@ interface CrewItem { id: string; full_name: string; crew_role: string }
 interface TerminalItem { id: string; name: string; city: string }
 interface TemplateItem { id: string; route_id: string; bus_type_id: string; departure_time_local: string; rotation_group: string | null; is_active: boolean }
 
+function getDhakaToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date())
+}
+
+function getDhakaDateAndTime(iso: string): { date: string; time: string } {
+  const d = new Date(iso)
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d)
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d)
+  const hh = parts.find((p) => p.type === 'hour')?.value ?? '22'
+  const mm = parts.find((p) => p.type === 'minute')?.value ?? '00'
+  return { date, time: `${hh}:${mm}` }
+}
+
+function addMinutesDhaka(mins: number): { date: string; time: string } {
+  return getDhakaDateAndTime(new Date(Date.now() + mins * 60000).toISOString())
+}
+
 export function SchedulesPage() {
   const qc = useQueryClient()
   const { notify } = useToast()
-  const [serviceDate, setServiceDate] = useState(() => new Date().toISOString().slice(0, 10))
+
+  // Filter date for Active Trips list
+  const [serviceDate, setServiceDate] = useState(getDhakaToday)
+
+  // Quick Add Trip fields (dedicated date & time)
+  const [tripDate, setTripDate] = useState(getDhakaToday)
+  const [depTime, setDepTime] = useState(() => addMinutesDhaka(60).time)
   const [routeId, setRouteId] = useState('')
   const [originTerminalId, setOriginTerminalId] = useState('')
   const [busTypeId, setBusTypeId] = useState('')
@@ -36,10 +64,20 @@ export function SchedulesPage() {
   const [driverId, setDriverId] = useState('')
   const [supervisorId, setSupervisorId] = useState('')
   const [tripKind, setTripKind] = useState('REGULAR')
-  const [depTime, setDepTime] = useState('22:00')
   const [bayNo, setBayNo] = useState('Bay-1')
 
-  const { data = [], isLoading, error } = useQuery({ queryKey: ['trips', serviceDate], queryFn: () => apiFetch<TripItem[]>(`/schedules/trips?service_date=${serviceDate}`) })
+  // Edit Trip Modal state
+  const [editingTrip, setEditingTrip] = useState<TripItem | null>(null)
+  const [editDate, setEditDate] = useState('')
+  const [editTime, setEditTime] = useState('')
+  const [editBay, setEditBay] = useState('')
+  const [editKind, setEditKind] = useState('REGULAR')
+  const [editStatus, setEditStatus] = useState('SCHEDULED')
+
+  const { data = [], isLoading, error } = useQuery({
+    queryKey: ['trips', serviceDate],
+    queryFn: () => apiFetch<TripItem[]>(`/schedules/trips?service_date=${serviceDate}`),
+  })
   const { data: routes = [] } = useQuery({ queryKey: ['routes'], queryFn: () => apiFetch<RouteItem[]>('/master/routes') })
   const { data: terminals = [] } = useQuery({ queryKey: ['terminals'], queryFn: () => apiFetch<TerminalItem[]>('/master/terminals') })
   const { data: busTypes = [] } = useQuery({ queryKey: ['bus-types'], queryFn: () => apiFetch<BusTypeItem[]>('/fleet/bus-types') })
@@ -75,8 +113,8 @@ export function SchedulesPage() {
         body: JSON.stringify({
           route_id: routeId,
           bus_type_id: busTypeId,
-          service_date: serviceDate,
-          departure_utc: new Date(`${serviceDate}T${depTime}:00+06:00`).toISOString(),
+          service_date: tripDate,
+          departure_utc: new Date(`${tripDate}T${depTime}:00+06:00`).toISOString(),
           trip_kind: tripKind,
           bay_no: bayNo || null,
           origin_terminal_id: originTerminalId || null,
@@ -86,11 +124,35 @@ export function SchedulesPage() {
         }),
       }),
     onSuccess: () => {
-      notify(`Trip added for ${serviceDate} at ${depTime}`)
+      notify(`Trip added for ${tripDate} at ${depTime}`)
+      setServiceDate(tripDate)
       setBusId('')
       setDriverId('')
       setSupervisorId('')
-      void qc.invalidateQueries({ queryKey: ['trips', serviceDate] })
+      void qc.invalidateQueries({ queryKey: ['trips'] })
+    },
+    onError: (e: Error) => notify(e.message, 'error'),
+  })
+
+  const updateTripMut = useMutation({
+    mutationFn: () => {
+      if (!editingTrip) throw new Error('No trip selected')
+      return apiFetch(`/schedules/trips/${editingTrip.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          service_date: editDate,
+          departure_utc: new Date(`${editDate}T${editTime}:00+06:00`).toISOString(),
+          bay_no: editBay || null,
+          trip_kind: editKind,
+          status: editStatus,
+        }),
+      })
+    },
+    onSuccess: () => {
+      notify(`Trip updated (${editDate} ${editTime})`)
+      setEditingTrip(null)
+      setServiceDate(editDate)
+      void qc.invalidateQueries({ queryKey: ['trips'] })
     },
     onError: (e: Error) => notify(e.message, 'error'),
   })
@@ -99,7 +161,7 @@ export function SchedulesPage() {
     mutationFn: (id: string) => apiFetch(`/schedules/trips/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       notify('Trip removed')
-      void qc.invalidateQueries({ queryKey: ['trips', serviceDate] })
+      void qc.invalidateQueries({ queryKey: ['trips'] })
     },
     onError: (e: Error) => notify(e.message, 'error'),
   })
@@ -110,11 +172,21 @@ export function SchedulesPage() {
     if (r?.origin_terminal_id) setOriginTerminalId(r.origin_terminal_id)
   }
 
+  const openEditModal = (t: TripItem) => {
+    const dt = getDhakaDateAndTime(t.departure_utc)
+    setEditingTrip(t)
+    setEditDate(t.service_date || dt.date)
+    setEditTime(dt.time)
+    setEditBay(t.bay_no || '')
+    setEditKind(t.trip_kind || 'REGULAR')
+    setEditStatus(t.status || 'SCHEDULED')
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Trips, Departure Terminal & Schedules"
-        subtitle="Add or remove trips right here with departure terminal, bus, driver & supervisor — or assign later in Dispatch."
+        title="Add / Edit Trips & Departure Schedules"
+        subtitle="Set exact Dhaka departure date & time, terminal, optional bus & crew — edit or remove any trip anytime."
         actions={
           <div className="flex items-center gap-2">
             <input
@@ -135,7 +207,7 @@ export function SchedulesPage() {
         }
       />
 
-      {/* TOP: Unified Add Trip + Terminal + Bus + Driver + Supervisor */}
+      {/* TOP: Quick Add Trip with Date, Time Presets, Terminal, Bus, Driver & Supervisor */}
       <Panel className="p-5 space-y-4 border-teal-200 bg-gradient-to-br from-white to-stone-50">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2.5">
@@ -143,9 +215,40 @@ export function SchedulesPage() {
               <CalendarPlus size={18} />
             </div>
             <div>
-              <h2 className="font-bold text-sm text-slate-900">Quick Add Trip (+ Optional Bus, Driver &amp; Supervisor)</h2>
-              <p className="text-xs text-slate-500">Pick route &amp; departure terminal, and optionally attach bus + crew right now or assign later.</p>
+              <h2 className="font-bold text-sm text-slate-900">Quick Add Trip (Date, Time, Terminal + Optional Bus &amp; Crew)</h2>
+              <p className="text-xs text-slate-500">Pick exact Dhaka departure date &amp; time, or use a quick preset.</p>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1"><Clock size={12} /> Quick time:</span>
+            {[
+              { label: '+45m (Live)', mins: 45 },
+              { label: '+1.5h (Live)', mins: 90 },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => {
+                  const res = addMinutesDhaka(p.mins)
+                  setTripDate(res.date)
+                  setDepTime(res.time)
+                }}
+                className="px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold hover:bg-teal-100"
+              >
+                {p.label}
+              </button>
+            ))}
+            {['20:00', '22:00', '23:30'].map((tm) => (
+              <button
+                key={tm}
+                type="button"
+                onClick={() => setDepTime(tm)}
+                className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 text-slate-700 text-[11px] font-mono font-semibold hover:bg-stone-100"
+              >
+                {tm}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -172,10 +275,10 @@ export function SchedulesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Time (Dhaka) &amp; Bay</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Departure Date &amp; Time (Dhaka)</label>
             <div className="flex gap-1.5">
-              <input type="time" value={depTime} onChange={(e) => setDepTime(e.target.value)} className="flex-1 min-h-[44px] px-2.5 rounded-lg border border-stone-300 bg-white text-sm" />
-              <input placeholder="Bay" value={bayNo} onChange={(e) => setBayNo(e.target.value)} className="w-20 min-h-[44px] px-2.5 rounded-lg border border-stone-300 bg-white text-sm" />
+              <input type="date" value={tripDate} onChange={(e) => setTripDate(e.target.value)} className="flex-1 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums" />
+              <input type="time" value={depTime} onChange={(e) => setDepTime(e.target.value)} className="w-28 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums" />
             </div>
           </div>
 
@@ -201,9 +304,10 @@ export function SchedulesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Trip Kind &amp; Actions</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Bay, Kind &amp; Save</label>
             <div className="flex gap-1.5">
-              <select value={tripKind} onChange={(e) => setTripKind(e.target.value)} className="w-28 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs">
+              <input placeholder="Bay" value={bayNo} onChange={(e) => setBayNo(e.target.value)} className="w-16 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs" />
+              <select value={tripKind} onChange={(e) => setTripKind(e.target.value)} className="w-24 min-h-[44px] px-1.5 rounded-lg border border-stone-300 bg-white text-xs">
                 <option value="REGULAR">Regular</option>
                 <option value="SPECIAL">Special</option>
                 <option value="STANDBY">Standby</option>
@@ -212,7 +316,7 @@ export function SchedulesPage() {
                 type="button"
                 disabled={!routeId || !busTypeId || createTripMut.isPending}
                 onClick={() => createTripMut.mutate()}
-                className="flex-1 min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-xs font-bold hover:bg-teal-800 disabled:opacity-50"
+                className="flex-1 min-h-[44px] px-2.5 rounded-lg bg-teal-700 text-white text-xs font-bold hover:bg-teal-800 disabled:opacity-50"
               >
                 {createTripMut.isPending ? 'Adding...' : '+ Add Trip'}
               </button>
@@ -221,7 +325,7 @@ export function SchedulesPage() {
                 disabled={!routeId || !busTypeId || tplMut.isPending}
                 onClick={() => tplMut.mutate()}
                 title="Save as daily recurring template"
-                className="min-h-[44px] px-2.5 rounded-lg border border-stone-300 bg-white text-slate-700 text-xs font-semibold hover:bg-stone-50 disabled:opacity-50"
+                className="min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-slate-700 text-xs font-semibold hover:bg-stone-50 disabled:opacity-50"
               >
                 Tpl
               </button>
@@ -230,7 +334,7 @@ export function SchedulesPage() {
         </div>
       </Panel>
 
-      {/* Active Trips List with Easy Remove */}
+      {/* Active Trips List with Edit & Remove */}
       <div className="space-y-2">
         <h2 className="text-sm font-bold text-slate-800">Active Trips on {serviceDate} ({data.length})</h2>
         <ResponsiveList
@@ -252,25 +356,95 @@ export function SchedulesPage() {
             },
             { key: 'bt', header: 'Bus Type', render: (r) => r.bus_type_name },
             { key: 'dep', header: 'Departure (Dhaka)', render: (r) => <span className="font-mono tabular-nums">{formatDhakaTime(r.departure_utc)}</span> },
-            { key: 'kind', header: 'Kind', render: (r) => <StatusBadge label={r.trip_kind} tone="neutral" /> },
+            { key: 'kind', header: 'Status', render: (r) => <StatusBadge label={`${r.trip_kind} · ${r.status}`} tone={r.status === 'CANCELLED' ? 'danger' : 'neutral'} /> },
             { key: 'bus', header: 'Assigned Bus', render: (r) => r.bus_registration_no ?? <span className="text-amber-700 text-xs">Unassigned</span> },
             {
-              key: 'del',
-              header: 'Remove',
+              key: 'actions',
+              header: 'Edit / Remove',
               render: (r) => (
-                <button
-                  type="button"
-                  onClick={() => deleteMut.mutate(r.id)}
-                  className="min-h-[36px] px-3 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 inline-flex items-center gap-1"
-                >
-                  <Trash2 size={13} />
-                  Remove
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(r)}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-stone-300 text-slate-700 text-xs font-semibold hover:bg-stone-100 inline-flex items-center gap-1"
+                  >
+                    <Pencil size={12} />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteMut.mutate(r.id)}
+                    className="min-h-[36px] px-2.5 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 inline-flex items-center gap-1"
+                  >
+                    <Trash2 size={12} />
+                    Remove
+                  </button>
+                </div>
               ),
             },
           ]}
         />
       </div>
+
+      {/* Edit Trip Modal */}
+      {editingTrip && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50">
+          <Panel className="w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-stone-200 pb-3">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">Edit Trip Date &amp; Time</h3>
+                <p className="text-xs text-slate-500">{editingTrip.route_name}</p>
+              </div>
+              <button type="button" onClick={() => setEditingTrip(null)} className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-stone-100">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Service Date</label>
+                <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Time (Dhaka)</label>
+                <input type="time" value={editTime} onChange={(e) => setEditTime(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Bay No</label>
+                <input value={editBay} onChange={(e) => setEditBay(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Kind</label>
+                <select value={editKind} onChange={(e) => setEditKind(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs">
+                  <option value="REGULAR">Regular</option>
+                  <option value="SPECIAL">Special</option>
+                  <option value="STANDBY">Standby</option>
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+                <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)} className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs">
+                  <option value="SCHEDULED">SCHEDULED</option>
+                  <option value="DEPARTED">DEPARTED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingTrip(null)} className="min-h-[40px] px-4 rounded-lg border border-stone-300 text-xs font-semibold text-slate-700">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={updateTripMut.isPending}
+                onClick={() => updateTripMut.mutate()}
+                className="min-h-[40px] px-4 rounded-lg bg-teal-700 text-white text-xs font-bold hover:bg-teal-800 disabled:opacity-50"
+              >
+                {updateTripMut.isPending ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </Panel>
+        </div>
+      )}
 
       {/* Saved Templates */}
       <div className="space-y-2">

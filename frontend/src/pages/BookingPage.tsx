@@ -555,6 +555,8 @@ export function BookingPage() {
                   selectedIds={selectedSeats}
                   farePoisha={unitFare}
                   segmentLabel={`${fromName} → ${toName}`}
+                  busClass={selectedTrip.bus_class}
+                  busTypeName={selectedTrip.bus_type_name}
                   onToggleSeat={toggleSeat}
                   onFallbackTo2D={(reason) => {
                     setFallbackNote(`Switched to 2D: ${reason}`)

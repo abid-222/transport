@@ -189,6 +189,27 @@ async def create_waybill(
     return {"id": str(wb.id), "stop_seq": wb.stop_seq, "passenger_count": wb.passenger_count}
 
 
+@router.get("/checker/logs")
+async def list_checker_logs(
+    _: User = Depends(require_roles("checker", "ops_manager", "central_dispatcher")),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = (await db.execute(select(CheckerLog).order_by(CheckerLog.created_at.desc()).limit(50))).scalars().all()
+    return [
+        {
+            "id": str(l.id),
+            "trip_id": str(l.trip_id),
+            "stop_seq": l.stop_seq,
+            "tickets_checked": l.tickets_checked,
+            "irregularities_found": l.irregularities_found,
+            "notes": l.notes,
+            "is_provisional": l.is_provisional,
+            "created_at": l.created_at.isoformat(),
+        }
+        for l in rows
+    ]
+
+
 @router.post("/checker/log", status_code=status.HTTP_201_CREATED)
 async def create_checker_log(
     body: CheckerLogCreate,

@@ -89,6 +89,23 @@ class LostFoundHandover(BaseModel):
     claimant_id_no: str
 
 
+@router.get("/notifications")
+async def list_notifications(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Notification).order_by(Notification.created_at.desc()).limit(40))).scalars().all()
+    return [
+        {
+            "id": str(n.id),
+            "recipient_phone": n.recipient_phone,
+            "channel": n.channel,
+            "template": n.template,
+            "payload_json": n.payload_json,
+            "status": n.status,
+            "created_at": n.created_at.isoformat(),
+        }
+        for n in rows
+    ]
+
+
 @router.get("/incidents")
 async def list_incidents(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Incident).order_by(Incident.created_at.desc()).limit(100))).scalars().all()

@@ -35,6 +35,8 @@ class SpecialTripCreate(BaseModel):
     service_date: date
     departure_utc: datetime
     trip_kind: str = "SPECIAL"  # SPECIAL | STANDBY
+    bay_no: str | None = None
+    origin_terminal_id: uuid.UUID | None = None
 
 
 class AssignBusRequest(BaseModel):
@@ -146,6 +148,7 @@ async def create_special_trip(
         departure_utc=dep,
         arrival_utc_est=dep + timedelta(minutes=route.estimated_duration_min),
         trip_kind=body.trip_kind,
+        bay_no=body.bay_no,
         status="SCHEDULED",
     )
     db.add(trip)
@@ -194,6 +197,11 @@ async def list_trips(
                 "route_code": rt.code if rt else "",
                 "route_name": rt.name if rt else "Unknown Route",
                 "origin_terminal_id": str(rt.origin_terminal_id) if rt else None,
+                "origin_terminal_name": (
+                    terminals[rt.origin_terminal_id].name
+                    if rt and rt.origin_terminal_id in terminals
+                    else ""
+                ),
                 "bus_type_id": str(t.bus_type_id),
                 "bus_type_name": bt.name if bt else "",
                 "bus_class": bt.bus_class if bt else "NON_AC",
@@ -210,6 +218,28 @@ async def list_trips(
             }
         )
     return out
+
+
+@router.get("/trips/{trip_id}/crew")
+async def get_trip_crew(
+    trip_id: uuid.UUID,
+    _: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    rows = (
+        await db.execute(select(TripCrewAssignment).where(TripCrewAssignment.trip_id == trip_id))
+    ).scalars().all()
+    crew_map = {c.id: c for c in (await db.execute(select(CrewMember))).scalars().all()}
+    return [
+        {
+            "id": str(a.id),
+            "crew_id": str(a.crew_id),
+            "full_name": crew_map[a.crew_id].full_name if a.crew_id in crew_map else "Unknown",
+            "phone": crew_map[a.crew_id].phone if a.crew_id in crew_map else "",
+            "role_on_trip": a.role_on_trip,
+        }
+        for a in rows
+    ]
 
 
 @router.delete("/trips/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)

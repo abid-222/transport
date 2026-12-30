@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
   AlertTriangle,
+  Bell,
   Bus,
   Calendar,
   CheckSquare,
@@ -27,6 +28,7 @@ import {
   X,
 } from 'lucide-react'
 import { en } from '../i18n/en'
+import { apiFetch, formatDhakaTime } from '../lib/api'
 import { useAuth } from '../lib/auth'
 
 interface NavItem {
@@ -94,8 +96,17 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
   const { user, logout, hasAnyRole } = useAuth()
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [alerts, setAlerts] = useState<{ kind: string; tier?: string; doc_type?: string; name?: string; registration_no?: string; days_left?: number }[]>([])
+  const [notifs, setNotifs] = useState<{ id: string; template: string; recipient_phone: string; created_at: string }[]>([])
   const [online, setOnline] = useState(() => navigator.onLine)
   const dhakaClock = useDhakaClock()
+
+  useEffect(() => {
+    if (!user) return
+    apiFetch<typeof alerts>('/accounts/compliance/alerts').then(setAlerts).catch(() => {})
+    apiFetch<typeof notifs>('/support/notifications').then(setNotifs).catch(() => {})
+  }, [user, location.pathname])
 
   useEffect(() => {
     const onOnline = () => setOnline(true)
@@ -164,6 +175,17 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
           <span className="font-bold text-sm tracking-tight truncate">DeshLine OS</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setNotifOpen(true)}
+            aria-label="Open notifications"
+            className="relative min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-200 hover:bg-white/10"
+          >
+            <Bell size={18} />
+            {alerts.length + notifs.length > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400" />
+            )}
+          </button>
           <span className="font-mono text-[11px] text-slate-300 tabular-nums">{dhakaClock}</span>
           <span
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold ${
@@ -231,8 +253,15 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
         </div>
 
         <div className="px-4 py-2 border-b border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-          <span>DHAKA TIME</span>
-          <span className="font-mono text-slate-200 tabular-nums">{dhakaClock}</span>
+          <span>DHAKA: <strong className="font-mono text-slate-200 tabular-nums">{dhakaClock}</strong></span>
+          <button
+            type="button"
+            onClick={() => setNotifOpen(true)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/10 text-slate-200 hover:bg-white/15 font-semibold"
+          >
+            <Bell size={12} className="text-amber-400" />
+            <span>{alerts.length + notifs.length}</span>
+          </button>
         </div>
 
         <nav className="flex-1 overflow-y-auto p-2.5">{renderGroupedLinks()}</nav>
@@ -250,6 +279,56 @@ export function AppShell({ pendingSyncCount = 0 }: { pendingSyncCount?: number }
           </button>
         </div>
       </aside>
+
+      {/* Notification Center Drawer */}
+      {notifOpen && (
+        <div className="no-print fixed inset-0 z-50 flex justify-end">
+          <div className="fixed inset-0 bg-slate-950/50" onClick={() => setNotifOpen(false)} />
+          <div className="relative z-50 w-96 max-w-[92vw] bg-white h-full shadow-2xl border-l border-stone-200 flex flex-col">
+            <div className="px-4 h-14 border-b border-stone-200 flex items-center justify-between">
+              <span className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Bell size={16} className="text-teal-700" />
+                Alerts & Notifications ({alerts.length + notifs.length})
+              </span>
+              <button type="button" onClick={() => setNotifOpen(false)} className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg hover:bg-stone-100">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Compliance & Service Alerts ({alerts.length})</h3>
+                {alerts.length === 0 ? (
+                  <p className="text-xs text-slate-500">All papers & vehicles compliant.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {alerts.map((a, i) => (
+                      <div key={i} className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs">
+                        <div className="font-bold text-amber-900">{a.kind} {a.tier ? `· ${a.tier}` : ''}</div>
+                        <div className="text-amber-800 mt-0.5">{a.doc_type || a.name || a.registration_no} {a.days_left !== undefined ? `(${a.days_left}d)` : ''}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div>
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Recent SMS & System Events ({notifs.length})</h3>
+                {notifs.length === 0 ? (
+                  <p className="text-xs text-slate-500">No recent notifications.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {notifs.map((n) => (
+                      <div key={n.id} className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 text-xs">
+                        <div className="font-mono font-semibold text-slate-800">{n.template} → {n.recipient_phone}</div>
+                        <div className="text-slate-500 mt-0.5">{formatDhakaTime(n.created_at)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main content */}
       <main className="flex-1 md:pl-64 min-w-0 pb-20 md:pb-6">

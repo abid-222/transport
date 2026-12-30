@@ -313,6 +313,28 @@ async def approve_trip_expense(
     return {"id": str(exp.id), "status": "APPROVED"}
 
 
+@router.get("/payroll")
+async def list_payroll_runs(
+    _: User = Depends(require_roles("accounts", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    runs = (await db.execute(select(PayrollRun).order_by(PayrollRun.period_month.desc()))).scalars().all()
+    out = []
+    for r in runs:
+        items = (await db.execute(select(PayrollItem).where(PayrollItem.payroll_run_id == r.id))).scalars().all()
+        out.append(
+            {
+                "id": str(r.id),
+                "period_month": r.period_month,
+                "status": r.status,
+                "staff_count": len(items),
+                "total_net_poisha": sum(i.net_poisha for i in items),
+                "created_at": r.created_at.isoformat(),
+            }
+        )
+    return out
+
+
 @router.post("/payroll/{period_month}")
 async def run_payroll(
     period_month: str,

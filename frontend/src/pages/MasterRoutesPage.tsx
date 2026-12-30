@@ -4,65 +4,49 @@ import { ResponsiveList } from '../components/ResponsiveList'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
 import { apiFetch } from '../lib/api'
 
-interface Terminal {
-  id: string
-  code: string
-  name: string
-  city: string
-}
-
-interface RouteItem {
-  id: string
-  code: string
-  name: string
-  distance_km: number
-  estimated_duration_min: number
-  is_long_trip: boolean
-  stops: { id: string }[]
-}
+interface Terminal { id: string; code: string; name: string; city: string }
+interface RouteItem { id: string; code: string; name: string; distance_km: number; estimated_duration_min: number; is_long_trip: boolean; stops: { id: string }[] }
+interface PermitItem { id: string; route_id: string; permit_number: string; issuing_authority: string; valid_from: string; valid_to: string }
 
 export function MasterRoutesPage() {
   const qc = useQueryClient()
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [origId, setOrigId] = useState('')
+  const [midId, setMidId] = useState('')
   const [destId, setDestId] = useState('')
   const [distKm, setDistKm] = useState('250')
   const [durMin, setDurMin] = useState('360')
+  const [permRouteId, setPermRouteId] = useState('')
+  const [permNo, setPermNo] = useState('')
+  const [permFrom, setPermFrom] = useState('2026-01-01')
+  const [permTo, setPermTo] = useState('2028-01-01')
   const [err, setErr] = useState<string | null>(null)
 
-  const { data = [], isLoading, error } = useQuery({
-    queryKey: ['routes'],
-    queryFn: () => apiFetch<RouteItem[]>('/master/routes'),
-  })
-  const { data: terminals = [] } = useQuery({
-    queryKey: ['terminals'],
-    queryFn: () => apiFetch<Terminal[]>('/master/terminals'),
-  })
+  const { data = [], isLoading, error } = useQuery({ queryKey: ['routes'], queryFn: () => apiFetch<RouteItem[]>('/master/routes') })
+  const { data: terminals = [] } = useQuery({ queryKey: ['terminals'], queryFn: () => apiFetch<Terminal[]>('/master/terminals') })
+  const { data: permits = [] } = useQuery({ queryKey: ['permits'], queryFn: () => apiFetch<PermitItem[]>('/master/permits') })
 
   const createMut = useMutation({
-    mutationFn: () =>
-      apiFetch('/master/routes', {
-        method: 'POST',
-        body: JSON.stringify({
-          code,
-          name,
-          origin_terminal_id: origId,
-          destination_terminal_id: destId,
-          distance_km: Number(distKm) || 100,
-          estimated_duration_min: Number(durMin) || 180,
-          stops: [
+    mutationFn: () => {
+      const d = Number(distKm) || 100
+      const m = Number(durMin) || 180
+      const stops = midId
+        ? [
             { terminal_id: origId, sequence_no: 1, stop_type: 'BOARDING', offset_minutes: 0, distance_from_origin_km: 0 },
-            { terminal_id: destId, sequence_no: 2, stop_type: 'BOARDING', offset_minutes: Number(durMin) || 180, distance_from_origin_km: Number(distKm) || 100 },
-          ],
-        }),
-      }),
-    onSuccess: () => {
-      setCode('')
-      setName('')
-      setErr(null)
-      void qc.invalidateQueries({ queryKey: ['routes'] })
+            { terminal_id: midId, sequence_no: 2, stop_type: 'INTERMEDIATE', offset_minutes: Math.round(m / 2), distance_from_origin_km: Math.round(d / 2) },
+            { terminal_id: destId, sequence_no: 3, stop_type: 'BOARDING', offset_minutes: m, distance_from_origin_km: d },
+          ]
+        : [
+            { terminal_id: origId, sequence_no: 1, stop_type: 'BOARDING', offset_minutes: 0, distance_from_origin_km: 0 },
+            { terminal_id: destId, sequence_no: 2, stop_type: 'BOARDING', offset_minutes: m, distance_from_origin_km: d },
+          ]
+      return apiFetch('/master/routes', {
+        method: 'POST',
+        body: JSON.stringify({ code, name, origin_terminal_id: origId, destination_terminal_id: destId, distance_km: d, estimated_duration_min: m, stops }),
+      })
     },
+    onSuccess: () => { setCode(''); setName(''); setMidId(''); setErr(null); void qc.invalidateQueries({ queryKey: ['routes'] }) },
     onError: (e: Error) => setErr(e.message),
   })
 
@@ -72,35 +56,37 @@ export function MasterRoutesPage() {
     onError: (e: Error) => setErr(e.message),
   })
 
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Routes & Ordered Stops"
-        subtitle="Intercity routes, boarding vs intermediate stops, and 2-driver long-trip flags."
-      />
+  const permMut = useMutation({
+    mutationFn: () => apiFetch('/master/permits', { method: 'POST', body: JSON.stringify({ route_id: permRouteId, permit_number: permNo, valid_from: permFrom, valid_to: permTo }) }),
+    onSuccess: () => { setPermNo(''); void qc.invalidateQueries({ queryKey: ['permits'] }) },
+    onError: (e: Error) => setErr(e.message),
+  })
 
-      <Panel className="p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-        <input placeholder="Code (e.g. DHK-PAB)" value={code} onChange={(e) => setCode(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Routes, Ordered Stops & Permits" subtitle="Create routes with optional intermediate stops and manage BRTA route permits." />
+      {err && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">{err}</div>}
+
+      <Panel className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <input placeholder="Code (e.g. DHK-COM-CTG)" value={code} onChange={(e) => setCode(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono" />
         <input placeholder="Route Name" value={name} onChange={(e) => setName(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
         <select value={origId} onChange={(e) => setOrigId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
-          <option value="">Origin...</option>
+          <option value="">Origin Stop...</option>
+          {terminals.map((t) => <option key={t.id} value={t.id}>{t.city} ({t.code})</option>)}
+        </select>
+        <select value={midId} onChange={(e) => setMidId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+          <option value="">Intermediate Stop (Optional)...</option>
           {terminals.map((t) => <option key={t.id} value={t.id}>{t.city} ({t.code})</option>)}
         </select>
         <select value={destId} onChange={(e) => setDestId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
-          <option value="">Destination...</option>
+          <option value="">Destination Stop...</option>
           {terminals.map((t) => <option key={t.id} value={t.id}>{t.city} ({t.code})</option>)}
         </select>
-        <input type="number" placeholder="Km" value={distKm} onChange={(e) => setDistKm(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
-        <input type="number" placeholder="Min" value={durMin} onChange={(e) => setDurMin(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
-        <button
-          type="button"
-          disabled={!code || !name || !origId || !destId || origId === destId || createMut.isPending}
-          onClick={() => createMut.mutate()}
-          className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50"
-        >
+        <input type="number" placeholder="Distance Km" value={distKm} onChange={(e) => setDistKm(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
+        <input type="number" placeholder="Duration Min" value={durMin} onChange={(e) => setDurMin(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
+        <button type="button" disabled={!code || !name || !origId || !destId || origId === destId || createMut.isPending} onClick={() => createMut.mutate()} className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50">
           Add Route
         </button>
-        {err && <p className="sm:col-span-full text-sm text-red-600">{err}</p>}
       </Panel>
 
       <ResponsiveList
@@ -112,28 +98,32 @@ export function MasterRoutesPage() {
           { key: 'code', header: 'Code', render: (r) => <span className="font-mono font-semibold">{r.code}</span> },
           { key: 'name', header: 'Route', render: (r) => r.name },
           { key: 'dist', header: 'Distance', render: (r) => <span className="font-mono tabular-nums">{r.distance_km} km</span> },
-          { key: 'dur', header: 'Duration', render: (r) => <span className="font-mono tabular-nums">{r.estimated_duration_min} min</span> },
           { key: 'stops', header: 'Stops', render: (r) => <span className="font-mono tabular-nums">{r.stops.length}</span> },
-          {
-            key: 'long',
-            header: 'Crew Rule',
-            render: (r) => (
-              <StatusBadge label={r.is_long_trip ? '2 Drivers' : '1 Driver'} tone={r.is_long_trip ? 'warning' : 'neutral'} />
-            ),
-          },
-          {
-            key: 'del',
-            header: 'Remove',
-            render: (r) => (
-              <button
-                type="button"
-                onClick={() => deleteMut.mutate(r.id)}
-                className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50"
-              >
-                Delete
-              </button>
-            ),
-          },
+          { key: 'long', header: 'Crew Rule', render: (r) => <StatusBadge label={r.is_long_trip ? '2 Drivers' : '1 Driver'} tone={r.is_long_trip ? 'warning' : 'neutral'} /> },
+          { key: 'del', header: 'Remove', render: (r) => <button type="button" onClick={() => deleteMut.mutate(r.id)} className="min-h-[36px] px-3 rounded border border-red-200 text-red-700 text-xs font-semibold">Delete</button> },
+        ]}
+      />
+
+      <Panel className="p-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <select value={permRouteId} onChange={(e) => setPermRouteId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+          <option value="">Route for Permit...</option>
+          {data.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+        <input placeholder="Permit Number" value={permNo} onChange={(e) => setPermNo(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono" />
+        <input type="date" value={permFrom} onChange={(e) => setPermFrom(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+        <input type="date" value={permTo} onChange={(e) => setPermTo(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+        <button type="button" disabled={!permRouteId || !permNo || permMut.isPending} onClick={() => permMut.mutate()} className="min-h-[44px] rounded-lg bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+          Add Route Permit
+        </button>
+      </Panel>
+
+      <ResponsiveList
+        data={permits}
+        rowKey={(r) => r.id}
+        columns={[
+          { key: 'no', header: 'Permit #', render: (r) => <span className="font-mono font-semibold">{r.permit_number}</span> },
+          { key: 'auth', header: 'Authority', render: (r) => r.issuing_authority },
+          { key: 'val', header: 'Validity', render: (r) => <span className="font-mono tabular-nums">{r.valid_from} → {r.valid_to}</span> },
         ]}
       />
     </div>

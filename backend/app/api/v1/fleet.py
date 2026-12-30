@@ -252,6 +252,22 @@ async def delete_bus(
     await db.commit()
 
 
+@router.get("/bus-documents")
+async def list_bus_documents(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(BusDocument).order_by(BusDocument.valid_to))).scalars().all()
+    return [
+        {
+            "id": str(d.id),
+            "bus_id": str(d.bus_id),
+            "doc_type": d.doc_type,
+            "doc_number": d.doc_number,
+            "valid_from": d.valid_from.isoformat(),
+            "valid_to": d.valid_to.isoformat(),
+        }
+        for d in rows
+    ]
+
+
 @router.post("/bus-documents", status_code=status.HTTP_201_CREATED)
 async def add_bus_document(
     body: BusDocumentCreate,
@@ -305,6 +321,21 @@ async def delete_crew_member(
         raise HTTPException(status_code=404, detail="Crew member not found")
     await db.delete(cm)
     await db.commit()
+
+
+@router.get("/crew-leaves")
+async def list_crew_leaves(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(CrewLeave).order_by(CrewLeave.leave_from.desc()))).scalars().all()
+    return [
+        {
+            "id": str(l.id),
+            "crew_id": str(l.crew_id),
+            "leave_from": l.leave_from.isoformat(),
+            "leave_to": l.leave_to.isoformat(),
+            "reason": l.reason,
+        }
+        for l in rows
+    ]
 
 
 @router.post("/crew-leaves", status_code=status.HTTP_201_CREATED)

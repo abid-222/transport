@@ -252,6 +252,21 @@ async def open_counter_shift(
     return {"shift_id": str(shift.id), "status": shift.status}
 
 
+@router.get("/shifts/petty-cash")
+async def list_petty_cash(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(PettyCashRequest).order_by(PettyCashRequest.created_at.desc()).limit(50))).scalars().all()
+    return [
+        {
+            "id": str(p.id),
+            "shift_id": str(p.shift_id),
+            "amount_poisha": p.amount_poisha,
+            "purpose": p.purpose,
+            "status": p.status,
+        }
+        for p in rows
+    ]
+
+
 @router.post("/shifts/petty-cash", status_code=status.HTTP_201_CREATED)
 async def create_petty_cash(
     body: PettyCashCreate,

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Camera, CameraOff } from 'lucide-react'
 import { PageHeader, Panel } from '../components/ui'
 import { apiFetch, formatDhakaTime } from '../lib/api'
 import { cacheTodayBundle, enqueueOfflineAction, getCachedBundle } from '../lib/offlineQueue'
@@ -18,6 +19,9 @@ export function CheckerPage() {
   const [irregularities, setIrregularities] = useState('0')
   const [notes, setNotes] = useState('')
   const [status, setStatus] = useState<string | null>(null)
+  const [scanning, setScanning] = useState(false)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const streamRef = useRef<MediaStream | null>(null)
 
   useEffect(() => {
     apiFetch<{ trips: OpsTrip[]; manifest: { pnr_code: string; passenger_name: string }[] }>('/ops/today')
@@ -26,7 +30,56 @@ export function CheckerPage() {
         cacheTodayBundle(b)
       })
       .catch(() => {})
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+    }
   }, [])
+
+  const startCameraScan = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+      streamRef.current = stream
+      setScanning(true)
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+      }
+      const BD = (window as unknown as { BarcodeDetector?: new (opts: { formats: string[] }) => { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector
+      if (BD && videoRef.current) {
+        const detector = new BD({ formats: ['qr_code'] })
+        const timer = window.setInterval(async () => {
+          if (!videoRef.current || !streamRef.current) {
+            window.clearInterval(timer)
+            return
+          }
+          try {
+            const codes = await detector.detect(videoRef.current)
+            if (codes.length > 0) {
+              const raw = codes[0].rawValue
+              try {
+                const parsed = JSON.parse(raw)
+                const pnr = parsed?.p?.pnr || raw
+                setPnrInput(String(pnr))
+              } catch {
+                setPnrInput(raw)
+              }
+              stopCamera()
+              window.clearInterval(timer)
+            }
+          } catch {
+            // ignore frame detect error
+          }
+        }, 400)
+      }
+    } catch {
+      setStatus('Camera permission denied or unavailable. Enter PNR manually below.')
+    }
+  }
+
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+    setScanning(false)
+  }
 
   const verifyAndLog = async () => {
     const found = bundle.manifest?.find((m) => m.pnr_code.toUpperCase() === pnrInput.trim().toUpperCase())
@@ -60,9 +113,27 @@ export function CheckerPage() {
   return (
     <div className="space-y-4 max-w-xl">
       <PageHeader
-        title="Checker Verification & Irregularities"
-        subtitle="Verify Ed25519 QR or enter PNR manually; offline scans are marked provisional."
+        title="Checker QR Scan & Irregularities"
+        subtitle="Scan Ed25519 QR with phone camera or enter PNR manually; offline scans are marked provisional."
+        actions={
+          scanning ? (
+            <button type="button" onClick={stopCamera} className="min-h-[44px] px-3.5 rounded-lg bg-red-600 text-white text-xs font-semibold flex items-center gap-1.5">
+              <CameraOff size={15} /> Stop Camera
+            </button>
+          ) : (
+            <button type="button" onClick={() => void startCameraScan()} className="min-h-[44px] px-3.5 rounded-lg bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5">
+              <Camera size={15} /> Scan QR Camera
+            </button>
+          )
+        }
       />
+
+      {scanning && (
+        <Panel className="p-2 overflow-hidden">
+          <video ref={videoRef} autoPlay playsInline muted className="w-full h-56 object-cover rounded-lg bg-black" />
+        </Panel>
+      )}
+
       <Panel className="p-4 space-y-3">
         <select
           value={tripId}

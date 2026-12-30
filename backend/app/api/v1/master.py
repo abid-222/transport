@@ -154,6 +154,12 @@ async def delete_terminal(
     await db.commit()
 
 
+@router.get("/counter-areas")
+async def list_counter_areas(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(CounterArea).order_by(CounterArea.name))).scalars().all()
+    return [{"id": str(a.id), "terminal_id": str(a.terminal_id), "name": a.name} for a in rows]
+
+
 @router.get("/counters")
 async def list_counters(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     rows = (await db.execute(select(Counter).order_by(Counter.code))).scalars().all()
@@ -262,6 +268,22 @@ async def delete_route(
     await db.commit()
 
 
+@router.get("/permits")
+async def list_route_permits(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(RoutePermit).order_by(RoutePermit.valid_to))).scalars().all()
+    return [
+        {
+            "id": str(p.id),
+            "route_id": str(p.route_id),
+            "permit_number": p.permit_number,
+            "issuing_authority": p.issuing_authority,
+            "valid_from": p.valid_from.isoformat(),
+            "valid_to": p.valid_to.isoformat(),
+        }
+        for p in rows
+    ]
+
+
 @router.post("/permits", status_code=status.HTTP_201_CREATED)
 async def create_route_permit(
     body: RoutePermitCreate,
@@ -326,6 +348,23 @@ async def delete_fare_chart(
         raise HTTPException(status_code=404, detail="Fare chart not found")
     await db.delete(c)
     await db.commit()
+
+
+@router.get("/fare-rules")
+async def list_fare_rules(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(FareRule))).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "fare_chart_id": str(r.fare_chart_id),
+            "route_id": str(r.route_id),
+            "from_stop_seq": r.from_stop_seq,
+            "to_stop_seq": r.to_stop_seq,
+            "bus_class": r.bus_class,
+            "fare_poisha": r.fare_poisha,
+        }
+        for r in rows
+    ]
 
 
 @router.post("/fare-rules", status_code=status.HTTP_201_CREATED)
@@ -403,6 +442,20 @@ async def lookup_fare(
         "is_eid_special": chart.is_eid_special,
         "priority": chart.priority,
     }
+
+
+@router.get("/discount-policies")
+async def list_discount_policies(_: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(DiscountPolicy).order_by(DiscountPolicy.role_code))).scalars().all()
+    return [
+        {
+            "role_code": p.role_code,
+            "max_percent": p.max_percent,
+            "max_amount_poisha": p.max_amount_poisha,
+            "requires_approval": p.requires_approval,
+        }
+        for p in rows
+    ]
 
 
 @router.put("/discount-policies")

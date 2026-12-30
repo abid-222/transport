@@ -171,17 +171,36 @@ async def seed_database(session: AsyncSession) -> dict:
             session.add(Bus(registration_no=reg, bus_type_id=bt.id, owner_id=owner.id, odometer_km=35000 + idx * 1000, status="FIT"))
         bt_objs.append(bt)
 
-    if not (await session.execute(select(CrewMember).where(CrewMember.phone == "01788000001"))).scalar_one_or_none():
-        session.add(CrewMember(full_name="[DEMO] Rafiq Driver", phone="01788000001", crew_role="DRIVER", licence_no="DL-DEMO-01", licence_valid_to=date(2028, 6, 1), base_salary_poisha=3000000))
+    extra_crew = [
+        ("[DEMO] Rafiq Driver", "01788000001", "DRIVER", "DL-DEMO-01", date(2028, 6, 1), 3000000),
+        ("[DEMO] Karim Driver", "01788000002", "DRIVER", "DL-DEMO-02", date(2028, 9, 15), 3100000),
+        ("[DEMO] Salam Driver", "01788000003", "DRIVER", "DL-DEMO-03", date(2029, 1, 20), 3200000),
+        ("[DEMO] Hasan Supervisor", "01788000004", "SUPERVISOR", None, None, 2200000),
+        ("[DEMO] Jabbar Supervisor", "01788000005", "SUPERVISOR", None, None, 2200000),
+        ("[DEMO] Mizan Helper", "01788000006", "HELPER", None, None, 1500000),
+        ("[DEMO] Sumon Helper", "01788000007", "HELPER", None, None, 1500000),
+    ]
+    for full_name, phone, crole, lic, lic_exp, sal in extra_crew:
+        if not (await session.execute(select(CrewMember).where(CrewMember.phone == phone))).scalar_one_or_none():
+            session.add(CrewMember(full_name=full_name, phone=phone, crew_role=crole, licence_no=lic, licence_valid_to=lic_exp, base_salary_poisha=sal))
 
-    # 6. Sample Trips for today
+    extra_buses = [
+        ("DM-BA-11-2001", bt_objs[0].id, 42000),
+        ("DM-BA-11-2002", bt_objs[2].id if len(bt_objs) > 2 else bt_objs[0].id, 28500),
+    ]
+    for reg, btid, odo in extra_buses:
+        if not (await session.execute(select(Bus).where(Bus.registration_no == reg))).scalar_one_or_none():
+            session.add(Bus(registration_no=reg, bus_type_id=btid, owner_id=owner.id, odometer_km=odo, status="FIT"))
+
+    # 6. Sample Trips for today (including 2 live upcoming 1-2h trips for immediate testing)
     today = datetime.now(timezone.utc).date()
     existing_trips = (await session.execute(select(Trip).where(Trip.service_date == today))).scalars().all()
-    if not existing_trips:
-        for i in range(5):
-            dep = datetime.now(timezone.utc) + timedelta(hours=2 + i * 2)
-            rt = route_objs[i]
-            bt = bt_objs[i]
+    if len(existing_trips) < 7:
+        offsets_min = [45, 95, 180, 260, 360, 480, 600]
+        for i, mins_from_now in enumerate(offsets_min[len(existing_trips):], start=len(existing_trips)):
+            dep = datetime.now(timezone.utc) + timedelta(minutes=mins_from_now)
+            rt = route_objs[i % len(route_objs)]
+            bt = bt_objs[i % len(bt_objs)]
             session.add(
                 Trip(
                     route_id=rt.id,
@@ -190,6 +209,7 @@ async def seed_database(session: AsyncSession) -> dict:
                     departure_utc=dep,
                     arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
                     trip_kind="REGULAR",
+                    bay_no=f"Bay-{(i % 4) + 1}",
                     status="SCHEDULED",
                 )
             )

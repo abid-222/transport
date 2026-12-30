@@ -37,6 +37,10 @@ class SpecialTripCreate(BaseModel):
     trip_kind: str = "SPECIAL"  # SPECIAL | STANDBY
     bay_no: str | None = None
     origin_terminal_id: uuid.UUID | None = None
+    bus_id: uuid.UUID | None = None
+    driver_id: uuid.UUID | None = None
+    supervisor_id: uuid.UUID | None = None
+    helper_id: uuid.UUID | None = None
 
 
 class AssignBusRequest(BaseModel):
@@ -138,12 +142,21 @@ async def create_special_trip(
     route = (await db.execute(select(Route).where(Route.id == body.route_id))).scalar_one_or_none()
     if not route:
         raise HTTPException(status_code=404, detail="Route not found")
+
+    if body.bus_id:
+        bus = (await db.execute(select(Bus).where(Bus.id == body.bus_id))).scalar_one_or_none()
+        if not bus:
+            raise HTTPException(status_code=404, detail="Bus not found")
+        if bus.status != "FIT":
+            raise HTTPException(status_code=400, detail=f"Bus {bus.registration_no} is {bus.status}, must be FIT")
+
     dep = body.departure_utc
     if dep.tzinfo is None:
         dep = dep.replace(tzinfo=timezone.utc)
     trip = Trip(
         route_id=body.route_id,
         bus_type_id=body.bus_type_id,
+        bus_id=body.bus_id,
         service_date=body.service_date,
         departure_utc=dep,
         arrival_utc_est=dep + timedelta(minutes=route.estimated_duration_min),
@@ -152,6 +165,23 @@ async def create_special_trip(
         status="SCHEDULED",
     )
     db.add(trip)
+    await db.flush()
+
+    crew_pairs = [
+        (body.driver_id, "DRIVER_1"),
+        (body.supervisor_id, "SUPERVISOR"),
+        (body.helper_id, "HELPER"),
+    ]
+    for cid, role_on_trip in crew_pairs:
+        if not cid:
+            continue
+        cm = (await db.execute(select(CrewMember).where(CrewMember.id == cid))).scalar_one_or_none()
+        if not cm:
+            raise HTTPException(status_code=404, detail=f"Crew member not found for {role_on_trip}")
+        if role_on_trip == "DRIVER_1" and cm.licence_valid_to and cm.licence_valid_to < date.today():
+            raise HTTPException(status_code=400, detail=f"Driver {cm.full_name} licence expired")
+        db.add(TripCrewAssignment(trip_id=trip.id, crew_id=cid, role_on_trip=role_on_trip))
+
     await db.commit()
     return {"id": str(trip.id), "trip_kind": trip.trip_kind}
 

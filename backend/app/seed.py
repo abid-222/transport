@@ -13,15 +13,25 @@ from app.models.master import Counter, CounterArea, FareChart, FareRule, Route, 
 
 DEMO_ROUTES = [
     ("DHK-CTG", "[DEMO] Dhaka - Chattogram", "DHK", "CTG", 250.0, 360),
+    ("CTG-DHK", "[DEMO] Chattogram - Dhaka", "CTG", "DHK", 250.0, 360),
     ("DHK-COX", "[DEMO] Dhaka - Cox's Bazar", "DHK", "COX", 400.0, 540),
+    ("COX-DHK", "[DEMO] Cox's Bazar - Dhaka", "COX", "DHK", 400.0, 540),
     ("DHK-SYL", "[DEMO] Dhaka - Sylhet", "DHK", "SYL", 240.0, 330),
+    ("SYL-DHK", "[DEMO] Sylhet - Dhaka", "SYL", "DHK", 240.0, 330),
     ("DHK-RAJ", "[DEMO] Dhaka - Rajshahi", "DHK", "RAJ", 255.0, 360),
+    ("RAJ-DHK", "[DEMO] Rajshahi - Dhaka", "RAJ", "DHK", 255.0, 360),
     ("DHK-KHL", "[DEMO] Dhaka - Khulna", "DHK", "KHL", 215.0, 300),
+    ("KHL-DHK", "[DEMO] Khulna - Dhaka", "KHL", "DHK", 215.0, 300),
     ("DHK-RNG", "[DEMO] Dhaka - Rangpur", "DHK", "RNG", 300.0, 420),
+    ("RNG-DHK", "[DEMO] Rangpur - Dhaka", "RNG", "DHK", 300.0, 420),
     ("DHK-BAR", "[DEMO] Dhaka - Barishal", "DHK", "BAR", 170.0, 240),
+    ("BAR-DHK", "[DEMO] Barishal - Dhaka", "BAR", "DHK", 170.0, 240),
     ("DHK-BOG", "[DEMO] Dhaka - Bogura", "DHK", "BOG", 195.0, 270),
+    ("BOG-DHK", "[DEMO] Bogura - Dhaka", "BOG", "DHK", 195.0, 270),
     ("DHK-JES", "[DEMO] Dhaka - Jashore", "DHK", "JES", 190.0, 260),
+    ("JES-DHK", "[DEMO] Jashore - Dhaka", "JES", "DHK", 190.0, 260),
     ("DHK-MYM", "[DEMO] Dhaka - Mymensingh", "DHK", "MYM", 120.0, 180),
+    ("MYM-DHK", "[DEMO] Mymensingh - Dhaka", "MYM", "DHK", 120.0, 180),
 ]
 
 DEMO_BUS_TYPES = [
@@ -192,47 +202,59 @@ async def seed_database(session: AsyncSession) -> dict:
         if not (await session.execute(select(Bus).where(Bus.registration_no == reg))).scalar_one_or_none():
             session.add(Bus(registration_no=reg, bus_type_id=btid, owner_id=owner.id, odometer_km=odo, status="FIT"))
 
-    # 6. Fixed Daily Route Templates (for 1-click loading onto any date)
-    existing_tpls = (await session.execute(select(ScheduleTemplate))).scalars().all()
-    if not existing_tpls:
-        fixed_times = ["07:30", "09:00", "14:00", "20:30", "22:00", "23:00"]
-        for i, dep_str in enumerate(fixed_times):
+    # 6. Fixed Daily Route Templates (1 fixed daily schedule for every bidirectional route)
+    existing_tpl_routes = {
+        t.route_id for t in (await session.execute(select(ScheduleTemplate))).scalars().all()
+    }
+    fixed_times = [
+        "07:00", "08:00", "09:30", "11:00", "13:30",
+        "15:00", "17:00", "20:00", "21:30", "23:00",
+    ]
+    for i, rt in enumerate(route_objs):
+        if rt.id not in existing_tpl_routes:
             session.add(
                 ScheduleTemplate(
-                    route_id=route_objs[i % len(route_objs)].id,
+                    route_id=rt.id,
                     bus_type_id=bt_objs[i % len(bt_objs)].id,
-                    departure_time_local=dep_str,
+                    departure_time_local=fixed_times[i % len(fixed_times)],
                     days_of_week_mask=127,
                     rotation_group="FIXED_DAILY",
                     is_active=True,
                 )
             )
-        await session.flush()
+    await session.flush()
 
-    # 7. Sample Trips for today & tomorrow (including 2 live upcoming 1-2h trips for immediate testing)
+    # 7. Ensure 10 Fixed Trips per day for Today + Next 6 Days (all bidirectional corridors)
     today = datetime.now(timezone.utc).date()
-    tomorrow = today + timedelta(days=1)
-    existing_trips = (await session.execute(select(Trip).where(Trip.service_date == today))).scalars().all()
-    if len(existing_trips) < 7:
-        offsets_min = [45, 95, 180, 260, 360, 480, 600]
-        for i, mins_from_now in enumerate(offsets_min[len(existing_trips):], start=len(existing_trips)):
-            dep = datetime.now(timezone.utc) + timedelta(minutes=mins_from_now)
-            rt = route_objs[i % len(route_objs)]
-            bt = bt_objs[i % len(bt_objs)]
+    for day_offset in range(7):
+        svc_date = today + timedelta(days=day_offset)
+        day_trips = (await session.execute(select(Trip).where(Trip.service_date == svc_date))).scalars().all()
+        regular_count = sum(1 for t in day_trips if t.trip_kind == "REGULAR")
+        needed = max(0, 10 - regular_count)
+        for j in range(needed):
+            idx = regular_count + j
+            rt = route_objs[idx % len(route_objs)]
+            bt = bt_objs[idx % len(bt_objs)]
+            if day_offset == 0 and idx < 2:
+                dep = datetime.now(timezone.utc) + timedelta(minutes=45 + idx * 45)
+            else:
+                hh, mm = map(int, fixed_times[idx % len(fixed_times)].split(":"))
+                dep = datetime.combine(svc_date, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hh - 6, minutes=mm)
             session.add(
                 Trip(
                     route_id=rt.id,
                     bus_type_id=bt.id,
-                    service_date=today,
+                    service_date=svc_date,
                     departure_utc=dep,
                     arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
                     trip_kind="REGULAR",
-                    bay_no=f"Bay-{(i % 4) + 1}",
+                    bay_no=f"Bay-{(idx % 5) + 1}",
                     status="SCHEDULED",
                 )
             )
 
-    has_special_today = any(t.trip_kind == "SPECIAL" for t in existing_trips)
+    today_trips = (await session.execute(select(Trip).where(Trip.service_date == today))).scalars().all()
+    has_special_today = any(t.trip_kind == "SPECIAL" for t in today_trips)
     if not has_special_today:
         dep_sp = datetime.now(timezone.utc) + timedelta(minutes=110)
         session.add(
@@ -247,25 +269,6 @@ async def seed_database(session: AsyncSession) -> dict:
                 status="SCHEDULED",
             )
         )
-
-    tomorrow_trips = (await session.execute(select(Trip).where(Trip.service_date == tomorrow))).scalars().all()
-    if not tomorrow_trips:
-        for i, hour in enumerate([8, 14, 21, 23]):
-            dep = datetime.combine(tomorrow, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hour - 6)
-            rt = route_objs[i % len(route_objs)]
-            bt = bt_objs[i % len(bt_objs)]
-            session.add(
-                Trip(
-                    route_id=rt.id,
-                    bus_type_id=bt.id,
-                    service_date=tomorrow,
-                    departure_utc=dep,
-                    arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
-                    trip_kind="REGULAR",
-                    bay_no=f"Bay-{(i % 4) + 1}",
-                    status="SCHEDULED",
-                )
-            )
 
     await session.commit()
     return {"routes": len(route_objs), "bus_types": len(bt_objs), "roles": len(role_map)}

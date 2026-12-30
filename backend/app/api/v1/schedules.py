@@ -210,6 +210,40 @@ async def list_trips(
         stmt = stmt.where(Trip.service_date == service_date)
     trips = (await db.execute(stmt)).scalars().all()
 
+    # Auto-materialize up to 10 fixed daily trips if user selects a future date with 0 trips
+    if service_date and len(trips) == 0 and service_date >= datetime.now(DHAKA_TZ).date():
+        weekday_bit = 1 << service_date.weekday()
+        templates = (
+            await db.execute(select(ScheduleTemplate).where(ScheduleTemplate.is_active.is_(True)))
+        ).scalars().all()
+        routes_map = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
+        created_any = False
+        for tpl in templates[:10]:
+            if not (tpl.days_of_week_mask & weekday_bit):
+                continue
+            rt = routes_map.get(tpl.route_id)
+            if not rt:
+                continue
+            hh, mm = map(int, tpl.departure_time_local.split(":"))
+            local_dt = datetime.combine(service_date, time(hh, mm), tzinfo=DHAKA_TZ)
+            dep_utc = local_dt.astimezone(timezone.utc)
+            db.add(
+                Trip(
+                    schedule_id=tpl.id,
+                    route_id=tpl.route_id,
+                    bus_type_id=tpl.bus_type_id,
+                    service_date=service_date,
+                    departure_utc=dep_utc,
+                    arrival_utc_est=dep_utc + timedelta(minutes=rt.estimated_duration_min),
+                    trip_kind="REGULAR",
+                    status="SCHEDULED",
+                )
+            )
+            created_any = True
+        if created_any:
+            await db.commit()
+            trips = (await db.execute(stmt)).scalars().all()
+
     routes = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
     terminals = {tm.id: tm for tm in (await db.execute(select(Terminal))).scalars().all()}
     bus_types = {bt.id: bt for bt in (await db.execute(select(BusType))).scalars().all()}

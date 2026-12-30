@@ -83,8 +83,8 @@ export function BookingPage() {
   const [tripFinderOpen, setTripFinderOpen] = useState(true)
 
   const { data: trips = [], isLoading: tripsLoading } = useQuery({
-    queryKey: ['trips', 'booking'],
-    queryFn: () => apiFetch<TripItem[]>('/schedules/trips'),
+    queryKey: ['trips', 'booking', filterDate],
+    queryFn: () => apiFetch<TripItem[]>(filterDate ? `/schedules/trips?service_date=${filterDate}` : '/schedules/trips'),
   })
 
   const selectedTrip = trips.find((t) => t.id === selectedTripId) ?? null

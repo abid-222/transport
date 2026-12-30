@@ -24,7 +24,6 @@ import {
   Ticket,
   Users,
   Wallet,
-  Wifi,
   WifiOff,
   Wrench,
   X,

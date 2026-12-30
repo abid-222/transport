@@ -49,27 +49,30 @@ async def seed_database(session: AsyncSession) -> dict:
             await session.flush()
         role_map[code] = r
 
-    # 2. Terminals + Counter
+    # 2. Terminals + Counter (with real Bangladesh GPS coordinates)
     cities = {
-        "DHK": ("Dhaka", "Gabtoli Bus Terminal"),
-        "CTG": ("Chattogram", "Dampara Counter"),
-        "COX": ("Cox's Bazar", "Kolatoli Terminal"),
-        "SYL": ("Sylhet", "Kodomtoli Terminal"),
-        "RAJ": ("Rajshahi", "Shiroil Terminal"),
-        "KHL": ("Khulna", "Sonadanga Terminal"),
-        "RNG": ("Rangpur", "Kamalkachna Terminal"),
-        "BAR": ("Barishal", "Nathullabad Terminal"),
-        "BOG": ("Bogura", "Satmatha Terminal"),
-        "JES": ("Jashore", "Monihar Terminal"),
-        "MYM": ("Mymensingh", "Maskanda Terminal"),
+        "DHK": ("Dhaka", "Gabtoli Bus Terminal", 23.7837, 90.3442),
+        "CTG": ("Chattogram", "Dampara Counter", 22.3475, 91.8123),
+        "COX": ("Cox's Bazar", "Kolatoli Terminal", 21.4272, 92.0058),
+        "SYL": ("Sylhet", "Kodomtoli Terminal", 24.8864, 91.8807),
+        "RAJ": ("Rajshahi", "Shiroil Terminal", 24.3745, 88.6042),
+        "KHL": ("Khulna", "Sonadanga Terminal", 22.8150, 89.5450),
+        "RNG": ("Rangpur", "Kamalkachna Terminal", 25.7439, 89.2752),
+        "BAR": ("Barishal", "Nathullabad Terminal", 22.7010, 90.3535),
+        "BOG": ("Bogura", "Satmatha Terminal", 24.8465, 89.3773),
+        "JES": ("Jashore", "Monihar Terminal", 23.1664, 89.2081),
+        "MYM": ("Mymensingh", "Maskanda Terminal", 24.7471, 90.4203),
     }
     term_map: dict[str, Terminal] = {}
-    for code, (city, name) in cities.items():
+    for code, (city, name, lat, lng) in cities.items():
         t = (await session.execute(select(Terminal).where(Terminal.code == code))).scalar_one_or_none()
         if not t:
-            t = Terminal(code=code, name=f"[DEMO] {name}", city=city)
+            t = Terminal(code=code, name=f"[DEMO] {name}", city=city, latitude=lat, longitude=lng)
             session.add(t)
             await session.flush()
+        else:
+            t.latitude = lat
+            t.longitude = lng
         term_map[code] = t
 
     ctr = (await session.execute(select(Counter).where(Counter.code == "GAB-01"))).scalar_one_or_none()

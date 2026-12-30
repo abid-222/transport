@@ -106,6 +106,8 @@ async def list_terminals(_: User = Depends(get_current_user), db: AsyncSession =
             "name": t.name,
             "city": t.city,
             "address": t.address,
+            "latitude": t.latitude,
+            "longitude": t.longitude,
             "is_active": t.is_active,
         }
         for t in rows

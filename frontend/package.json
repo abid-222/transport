@@ -17,6 +17,8 @@
     "@react-three/fiber": "^9.0.0",
     "@stylexjs/stylex": "^0.11.0",
     "@tanstack/react-query": "^5.62.0",
+    "@types/leaflet": "^1.9.23",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",

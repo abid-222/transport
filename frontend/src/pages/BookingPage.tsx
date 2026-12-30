@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { MapStopPoint, RouteMap } from '../components/RouteMap'
 import { SeatMap2D, SeatNode } from '../components/SeatMap2D'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
 import { useToast } from '../components/Toast'
@@ -9,11 +10,8 @@ import { apiFetch, formatBDT, formatDhakaTime } from '../lib/api'
 
 const BusSeatScene3D = lazy(() => import('../components/BusSeatScene3D'))
 
-interface StopInfo {
-  sequence_no: number
+interface StopInfo extends MapStopPoint {
   terminal_id: string
-  terminal_name: string
-  city: string
 }
 
 interface TripItem {
@@ -329,6 +327,13 @@ export function BookingPage() {
               </Suspense>
             ) : (
               <SeatMap2D seats={seats} selectedIds={selectedSeats} onToggleSeat={toggleSeat} />
+            )}
+
+            {selectedTrip.stops.length > 0 && (
+              <Panel className="p-3 space-y-2">
+                <div className="text-xs font-bold text-slate-700">Live Route Map ({selectedTrip.route_name})</div>
+                <RouteMap stops={selectedTrip.stops} heightClass="h-56" />
+              </Panel>
             )}
           </div>
 

@@ -181,6 +181,10 @@ async def list_trips(
                 "terminal_id": str(st.terminal_id),
                 "terminal_name": tm.name if tm else "Stop",
                 "city": tm.city if tm else "",
+                "latitude": tm.latitude if tm else None,
+                "longitude": tm.longitude if tm else None,
+                "offset_minutes": st.offset_minutes,
+                "distance_from_origin_km": st.distance_from_origin_km,
                 "stop_type": st.stop_type,
             }
         )

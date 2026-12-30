@@ -157,11 +157,16 @@ async def seed_database(session: AsyncSession) -> dict:
             session.add(bt)
             await session.flush()
             cols = 4 if ltype == "2x2" else 3
+            lower_count = seats_cnt // 2 if upper else seats_cnt
             for s_idx in range(seats_cnt):
-                r_no = (s_idx // cols) + 1
-                c_no = (s_idx % cols) + 1
-                deck = "UPPER" if (upper and s_idx >= seats_cnt // 2) else "LOWER"
-                session.add(BusSeat(bus_type_id=bt.id, seat_label=f"{deck[0]}{r_no}{c_no}", deck=deck, row_no=r_no, col_no=c_no))
+                is_upper = upper and s_idx >= lower_count
+                deck = "UPPER" if is_upper else "LOWER"
+                local_idx = (s_idx - lower_count) if is_upper else s_idx
+                r_no = (local_idx // cols) + 1
+                c_no = (local_idx % cols) + 1
+                row_letter = chr(64 + ((r_no - 1) % 26) + 1)
+                label = f"U-{row_letter}{c_no}" if is_upper else f"{row_letter}{c_no}"
+                session.add(BusSeat(bus_type_id=bt.id, seat_label=label, deck=deck, row_no=r_no, col_no=c_no))
             reg = f"DM-BA-11-{1000 + idx}"
             session.add(Bus(registration_no=reg, bus_type_id=bt.id, owner_id=owner.id, odometer_km=35000 + idx * 1000, status="FIT"))
         bt_objs.append(bt)

@@ -76,7 +76,7 @@ export function BookingPage() {
   const [filterFromCity, setFilterFromCity] = useState('')
   const [filterToCity, setFilterToCity] = useState('')
   const [filterClass, setFilterClass] = useState('ALL')
-  const [filterWindow, setFilterWindow] = useState<'ALL' | 'NEXT_2H' | 'NEXT_6H' | 'OMIT_RISK'>('ALL')
+  const [filterWindow, setFilterWindow] = useState<'LIVE_2H' | 'ALL' | 'NEXT_6H' | 'OMIT_RISK'>('LIVE_2H')
 
   const { data: trips = [], isLoading: tripsLoading } = useQuery({
     queryKey: ['trips', 'booking'],
@@ -223,6 +223,10 @@ export function BookingPage() {
       .slice(0, 3)
   }, [trips])
 
+  const isSearching = Boolean(
+    searchText.trim() || filterFromCity || filterToCity || filterClass !== 'ALL' || filterWindow !== 'LIVE_2H',
+  )
+
   const filteredTrips = useMemo(() => {
     const q = searchText.trim().toLowerCase()
     return trips.filter((t) => {
@@ -237,7 +241,9 @@ export function BookingPage() {
         if (toIdx === -1 || (fromIdx !== -1 && toIdx <= fromIdx)) return false
       }
       const mins = getMinutesUntil(t.departure_utc)
-      if (filterWindow === 'NEXT_2H' && (mins < -15 || mins > 120)) return false
+      if (filterWindow === 'LIVE_2H' && !q && !filterFromCity && !filterToCity && filterClass === 'ALL') {
+        if (mins < -15 || mins > 120) return false
+      }
       if (filterWindow === 'NEXT_6H' && (mins < -15 || mins > 360)) return false
       if (filterWindow === 'OMIT_RISK' && (t.omit_probability ?? 0) < 35) return false
       if (q) {
@@ -396,18 +402,20 @@ export function BookingPage() {
                   onChange={(e) => setFilterWindow(e.target.value as typeof filterWindow)}
                   className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs"
                 >
-                  <option value="ALL">All Trips ({trips.length})</option>
-                  <option value="NEXT_2H">Next 1–2 Hours</option>
+                  <option value="LIVE_2H">Live Now (Next 1–2 Hours)</option>
                   <option value="NEXT_6H">Next 6 Hours</option>
                   <option value="OMIT_RISK">High Omit Risk (&ge;35%)</option>
+                  <option value="ALL">All Trips ({trips.length})</option>
                 </select>
               </div>
             </div>
             <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
               <span>
-                Showing <strong className="text-slate-900">{filteredTrips.length}</strong> of {trips.length} trips
+                {isSearching
+                  ? <>Search results: <strong className="text-slate-900">{filteredTrips.length}</strong> of {trips.length} trips</>
+                  : <>Live window (next 2h): <strong className="text-slate-900">{filteredTrips.length}</strong> trips · Use search above to find later trips</>}
               </span>
-              {(searchText || filterFromCity || filterToCity || filterClass !== 'ALL' || filterWindow !== 'ALL') && (
+              {isSearching && (
                 <button
                   type="button"
                   onClick={() => {
@@ -415,18 +423,18 @@ export function BookingPage() {
                     setFilterFromCity('')
                     setFilterToCity('')
                     setFilterClass('ALL')
-                    setFilterWindow('ALL')
+                    setFilterWindow('LIVE_2H')
                   }}
                   className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"
                 >
-                  <X size={12} /> Clear filters
+                  <X size={12} /> Back to Live 2h
                 </button>
               )}
             </div>
           </Panel>
 
-          {/* Filtered Trip Grid */}
-          {filteredTrips.length === 0 ? (
+          {/* Filtered Trip Grid (only shown when searching/filtering or if live 2h trips exist) */}
+          {!isSearching ? null : filteredTrips.length === 0 ? (
             <Panel className="p-6 text-center text-sm text-slate-500">
               No trips match your search filters. Try clearing filters or selecting another route.
             </Panel>

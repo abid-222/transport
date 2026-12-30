@@ -76,6 +76,7 @@ export function BookingPage() {
   const [filterFromCity, setFilterFromCity] = useState('')
   const [filterToCity, setFilterToCity] = useState('')
   const [filterClass, setFilterClass] = useState('ALL')
+  const [filterDate, setFilterDate] = useState('')
   const [filterWindow, setFilterWindow] = useState<'LIVE_2H' | 'ALL' | 'NEXT_6H' | 'OMIT_RISK'>('LIVE_2H')
   const [tripFinderOpen, setTripFinderOpen] = useState(true)
 
@@ -226,12 +227,13 @@ export function BookingPage() {
   }, [trips])
 
   const isSearching = Boolean(
-    searchText.trim() || filterFromCity || filterToCity || filterClass !== 'ALL' || filterWindow !== 'LIVE_2H',
+    searchText.trim() || filterFromCity || filterToCity || filterClass !== 'ALL' || filterDate || filterWindow !== 'LIVE_2H',
   )
 
   const filteredTrips = useMemo(() => {
     const q = searchText.trim().toLowerCase()
     return trips.filter((t) => {
+      if (filterDate && t.service_date !== filterDate) return false
       if (filterClass !== 'ALL' && t.bus_class !== filterClass) return false
       if (filterFromCity) {
         const fromIdx = t.stops.findIndex((s) => s.city === filterFromCity)
@@ -243,18 +245,18 @@ export function BookingPage() {
         if (toIdx === -1 || (fromIdx !== -1 && toIdx <= fromIdx)) return false
       }
       const mins = getMinutesUntil(t.departure_utc)
-      if (filterWindow === 'LIVE_2H' && !q && !filterFromCity && !filterToCity && filterClass === 'ALL') {
+      if (filterWindow === 'LIVE_2H' && !q && !filterFromCity && !filterToCity && !filterDate && filterClass === 'ALL') {
         if (mins < -15 || mins > 120) return false
       }
       if (filterWindow === 'NEXT_6H' && (mins < -15 || mins > 360)) return false
       if (filterWindow === 'OMIT_RISK' && (t.omit_probability ?? 0) < 35) return false
       if (q) {
-        const hay = `${t.route_name} ${t.route_code} ${t.bus_type_name} ${t.bus_registration_no ?? ''} ${formatDhakaTime(t.departure_utc)} ${t.stops.map((s) => s.city).join(' ')}`.toLowerCase()
+        const hay = `${t.route_name} ${t.route_code} ${t.bus_type_name} ${t.bus_registration_no ?? ''} ${t.service_date} ${formatDhakaTime(t.departure_utc)} ${t.stops.map((s) => s.city).join(' ')}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
     })
-  }, [trips, searchText, filterFromCity, filterToCity, filterClass, filterWindow])
+  }, [trips, searchText, filterFromCity, filterToCity, filterClass, filterDate, filterWindow])
 
   return (
     <div className="space-y-5">
@@ -408,7 +410,7 @@ export function BookingPage() {
 
           {/* Fast Multi-Filter Search Bar (scales to 1,000+ trips) */}
           <Panel className="p-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 items-end">
               <div className="lg:col-span-2">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                   Search Bus / Route / Time
@@ -423,6 +425,15 @@ export function BookingPage() {
                     className="w-full min-h-[42px] pl-8 pr-3 rounded-lg border border-stone-300 bg-white text-xs"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
+                <input
+                  type="date"
+                  value={filterDate}
+                  onChange={(e) => setFilterDate(e.target.value)}
+                  className="w-full min-h-[42px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums"
+                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">From</label>
@@ -487,6 +498,7 @@ export function BookingPage() {
                     setFilterFromCity('')
                     setFilterToCity('')
                     setFilterClass('ALL')
+                    setFilterDate('')
                     setFilterWindow('LIVE_2H')
                   }}
                   className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"

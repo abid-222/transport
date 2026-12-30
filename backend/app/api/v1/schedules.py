@@ -83,6 +83,19 @@ async def create_template(
     return {"id": str(tpl.id)}
 
 
+@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_template(
+    template_id: uuid.UUID,
+    _: User = Depends(require_roles("central_dispatcher", "ops_manager")),
+    db: AsyncSession = Depends(get_db),
+):
+    tpl = (await db.execute(select(ScheduleTemplate).where(ScheduleTemplate.id == template_id))).scalar_one_or_none()
+    if not tpl:
+        raise HTTPException(status_code=404, detail="Template not found")
+    await db.delete(tpl)
+    await db.commit()
+
+
 @router.post("/generate", status_code=status.HTTP_201_CREATED)
 async def generate_daily_trips(
     body: GenerateTripsRequest,

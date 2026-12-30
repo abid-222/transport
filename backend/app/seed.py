@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import AsyncSessionLocal
 from app.core.security import hash_password
 from app.models.auth import ROLE_CODES, Role, User
-from app.models.booking import Trip
+from app.models.booking import ScheduleTemplate, Trip
 from app.models.fleet import Bus, BusSeat, BusType, CrewMember, Owner
 from app.models.master import Counter, CounterArea, FareChart, FareRule, Route, RouteStop, Terminal
 
@@ -192,8 +192,26 @@ async def seed_database(session: AsyncSession) -> dict:
         if not (await session.execute(select(Bus).where(Bus.registration_no == reg))).scalar_one_or_none():
             session.add(Bus(registration_no=reg, bus_type_id=btid, owner_id=owner.id, odometer_km=odo, status="FIT"))
 
-    # 6. Sample Trips for today (including 2 live upcoming 1-2h trips for immediate testing)
+    # 6. Fixed Daily Route Templates (for 1-click loading onto any date)
+    existing_tpls = (await session.execute(select(ScheduleTemplate))).scalars().all()
+    if not existing_tpls:
+        fixed_times = ["07:30", "09:00", "14:00", "20:30", "22:00", "23:00"]
+        for i, dep_str in enumerate(fixed_times):
+            session.add(
+                ScheduleTemplate(
+                    route_id=route_objs[i % len(route_objs)].id,
+                    bus_type_id=bt_objs[i % len(bt_objs)].id,
+                    departure_time_local=dep_str,
+                    days_of_week_mask=127,
+                    rotation_group="FIXED_DAILY",
+                    is_active=True,
+                )
+            )
+        await session.flush()
+
+    # 7. Sample Trips for today & tomorrow (including 2 live upcoming 1-2h trips for immediate testing)
     today = datetime.now(timezone.utc).date()
+    tomorrow = today + timedelta(days=1)
     existing_trips = (await session.execute(select(Trip).where(Trip.service_date == today))).scalars().all()
     if len(existing_trips) < 7:
         offsets_min = [45, 95, 180, 260, 360, 480, 600]
@@ -206,6 +224,25 @@ async def seed_database(session: AsyncSession) -> dict:
                     route_id=rt.id,
                     bus_type_id=bt.id,
                     service_date=today,
+                    departure_utc=dep,
+                    arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
+                    trip_kind="REGULAR",
+                    bay_no=f"Bay-{(i % 4) + 1}",
+                    status="SCHEDULED",
+                )
+            )
+
+    tomorrow_trips = (await session.execute(select(Trip).where(Trip.service_date == tomorrow))).scalars().all()
+    if not tomorrow_trips:
+        for i, hour in enumerate([8, 14, 21, 23]):
+            dep = datetime.combine(tomorrow, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hour - 6)
+            rt = route_objs[i % len(route_objs)]
+            bt = bt_objs[i % len(bt_objs)]
+            session.add(
+                Trip(
+                    route_id=rt.id,
+                    bus_type_id=bt.id,
+                    service_date=tomorrow,
                     departure_utc=dep,
                     arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
                     trip_kind="REGULAR",

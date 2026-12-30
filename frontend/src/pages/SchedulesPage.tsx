@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarPlus, Clock, MapPin, Pencil, Trash2, X } from 'lucide-react'
+import { ArrowRight, CalendarDays, CalendarPlus, Clock, MapPin, Pencil, Trash2, X } from 'lucide-react'
 import { ResponsiveList } from '../components/ResponsiveList'
 import { useToast } from '../components/Toast'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -25,8 +25,13 @@ interface CrewItem { id: string; full_name: string; crew_role: string }
 interface TerminalItem { id: string; name: string; city: string }
 interface TemplateItem { id: string; route_id: string; bus_type_id: string; departure_time_local: string; rotation_group: string | null; is_active: boolean }
 
+function getDhakaDateOffset(days: number): string {
+  const d = new Date(Date.now() + days * 86400_000)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(d)
+}
+
 function getDhakaToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date())
+  return getDhakaDateOffset(0)
 }
 
 function getDhakaDateAndTime(iso: string): { date: string; time: string } {
@@ -166,6 +171,36 @@ export function SchedulesPage() {
     onError: (e: Error) => notify(e.message, 'error'),
   })
 
+  const moveNextDayMut = useMutation({
+    mutationFn: (t: TripItem) => {
+      const dt = getDhakaDateAndTime(t.departure_utc)
+      const cur = new Date(`${t.service_date}T00:00:00Z`)
+      cur.setUTCDate(cur.getUTCDate() + 1)
+      const nextDate = cur.toISOString().slice(0, 10)
+      return apiFetch(`/schedules/trips/${t.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          service_date: nextDate,
+          departure_utc: new Date(`${nextDate}T${dt.time}:00+06:00`).toISOString(),
+        }),
+      })
+    },
+    onSuccess: () => {
+      notify('Trip moved to next day (+1 day)')
+      void qc.invalidateQueries({ queryKey: ['trips'] })
+    },
+    onError: (e: Error) => notify(e.message, 'error'),
+  })
+
+  const deleteTplMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/schedules/templates/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      notify('Fixed route schedule removed')
+      void qc.invalidateQueries({ queryKey: ['schedule-templates'] })
+    },
+    onError: (e: Error) => notify(e.message, 'error'),
+  })
+
   const handleRouteChange = (id: string) => {
     setRouteId(id)
     const r = routes.find((x) => x.id === id)
@@ -185,23 +220,50 @@ export function SchedulesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Add / Edit Trips & Departure Schedules"
-        subtitle="Set exact Dhaka departure date & time, terminal, optional bus & crew — edit or remove any trip anytime."
+        title="Date-Wise Trips & Fixed Route Schedules"
+        subtitle="Pick a date, load your fixed daily route trips in 1 click, move trips between dates, or add/remove extra trips."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { label: 'Today', offset: 0 },
+              { label: 'Tomorrow', offset: 1 },
+              { label: '+2 Days', offset: 2 },
+            ].map((d) => {
+              const target = getDhakaDateOffset(d.offset)
+              return (
+                <button
+                  key={d.label}
+                  type="button"
+                  onClick={() => {
+                    setServiceDate(target)
+                    setTripDate(target)
+                  }}
+                  className={`min-h-[40px] px-3 rounded-lg border text-xs font-bold transition-colors ${
+                    serviceDate === target
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-white text-slate-700 border-stone-300 hover:bg-stone-50'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              )
+            })}
             <input
               type="date"
               value={serviceDate}
-              onChange={(e) => setServiceDate(e.target.value)}
-              className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm tabular-nums"
+              onChange={(e) => {
+                setServiceDate(e.target.value)
+                setTripDate(e.target.value)
+              }}
+              className="min-h-[40px] px-3 rounded-lg border border-stone-300 bg-white text-sm tabular-nums"
             />
             <button
               type="button"
               onClick={() => genMut.mutate()}
               disabled={genMut.isPending}
-              className="min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold hover:bg-teal-800"
+              className="min-h-[40px] px-3.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 inline-flex items-center gap-1.5"
             >
-              Auto-Generate Trips
+              <CalendarDays size={14} /> Load Fixed Trips ({templates.length})
             </button>
           </div>
         }
@@ -362,7 +424,7 @@ export function SchedulesPage() {
               key: 'actions',
               header: 'Edit / Remove',
               render: (r) => (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => openEditModal(r)}
@@ -370,6 +432,16 @@ export function SchedulesPage() {
                   >
                     <Pencil size={12} />
                     Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveNextDayMut.mutate(r)}
+                    disabled={moveNextDayMut.isPending}
+                    title="Move this trip to the next date (+1 day)"
+                    className="min-h-[36px] px-2.5 rounded-lg border border-teal-200 text-teal-800 text-xs font-semibold hover:bg-teal-50 inline-flex items-center gap-1"
+                  >
+                    <ArrowRight size={12} />
+                    +1 Day
                   </button>
                   <button
                     type="button"
@@ -446,17 +518,34 @@ export function SchedulesPage() {
         </div>
       )}
 
-      {/* Saved Templates */}
+      {/* Fixed Daily Route Trips (Templates) */}
       <div className="space-y-2">
-        <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wide">Saved Timetable Templates ({templates.length})</h2>
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+            Fixed Daily Route Trips ({templates.length}) — Click “Load Fixed Trips” above to add to any date
+          </h2>
+        </div>
         <ResponsiveList
           data={templates}
           rowKey={(r) => r.id}
           columns={[
             { key: 'rt', header: 'Route', render: (r) => routes.find((x) => x.id === r.route_id)?.name ?? 'Route' },
             { key: 'bt', header: 'Bus Type', render: (r) => busTypes.find((x) => x.id === r.bus_type_id)?.name ?? 'Bus Type' },
-            { key: 'tm', header: 'Local Time (Dhaka)', render: (r) => <span className="font-mono font-bold">{r.departure_time_local}</span> },
-            { key: 'st', header: 'Status', render: (r) => <StatusBadge label={r.is_active ? 'Active' : 'Paused'} tone="success" /> },
+            { key: 'tm', header: 'Fixed Time (Dhaka)', render: (r) => <span className="font-mono font-bold">{r.departure_time_local}</span> },
+            { key: 'st', header: 'Status', render: (r) => <StatusBadge label={r.is_active ? 'Fixed Daily' : 'Paused'} tone="success" /> },
+            {
+              key: 'del',
+              header: 'Remove',
+              render: (r) => (
+                <button
+                  type="button"
+                  onClick={() => deleteTplMut.mutate(r.id)}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 inline-flex items-center gap-1"
+                >
+                  <Trash2 size={12} /> Remove
+                </button>
+              ),
+            },
           ]}
         />
       </div>

@@ -218,7 +218,7 @@ async def list_trips(
         ).scalars().all()
         routes_map = {r.id: r for r in (await db.execute(select(Route))).scalars().all()}
         created_any = False
-        for tpl in templates[:10]:
+        for tpl in templates:
             if not (tpl.days_of_week_mask & weekday_bit):
                 continue
             rt = routes_map.get(tpl.route_id)

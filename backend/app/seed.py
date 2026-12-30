@@ -202,53 +202,63 @@ async def seed_database(session: AsyncSession) -> dict:
         if not (await session.execute(select(Bus).where(Bus.registration_no == reg))).scalar_one_or_none():
             session.add(Bus(registration_no=reg, bus_type_id=btid, owner_id=owner.id, odometer_km=odo, status="FIT"))
 
-    # 6. Fixed Daily Route Templates (1 fixed daily schedule for every bidirectional route)
-    existing_tpl_routes = {
-        t.route_id for t in (await session.execute(select(ScheduleTemplate))).scalars().all()
+    # 6. Fixed Daily Route Templates (6 fixed daily departures for EVERY route)
+    existing_tpl_pairs = {
+        (t.route_id, t.departure_time_local)
+        for t in (await session.execute(select(ScheduleTemplate))).scalars().all()
     }
-    fixed_times = [
-        "07:00", "08:00", "09:30", "11:00", "13:30",
-        "15:00", "17:00", "20:00", "21:30", "23:00",
-    ]
-    for i, rt in enumerate(route_objs):
-        if rt.id not in existing_tpl_routes:
-            session.add(
-                ScheduleTemplate(
+    daily_slots = ["06:30", "09:00", "12:30", "15:30", "20:30", "23:00"]
+    all_templates: list[ScheduleTemplate] = []
+    for r_idx, rt in enumerate(route_objs):
+        for s_idx, dep_str in enumerate(daily_slots):
+            if (rt.id, dep_str) not in existing_tpl_pairs:
+                tpl = ScheduleTemplate(
                     route_id=rt.id,
-                    bus_type_id=bt_objs[i % len(bt_objs)].id,
-                    departure_time_local=fixed_times[i % len(fixed_times)],
+                    bus_type_id=bt_objs[(r_idx + s_idx) % len(bt_objs)].id,
+                    departure_time_local=dep_str,
                     days_of_week_mask=127,
                     rotation_group="FIXED_DAILY",
                     is_active=True,
                 )
-            )
+                session.add(tpl)
+                all_templates.append(tpl)
     await session.flush()
 
-    # 7. Ensure 10 Fixed Trips per day for Today + Next 6 Days (all bidirectional corridors)
+    # Reload all templates to ensure all 6 per route are materialized for Today + next 2 days
+    active_templates = (
+        await session.execute(select(ScheduleTemplate).where(ScheduleTemplate.is_active.is_(True)))
+    ).scalars().all()
+    routes_by_id = {r.id: r for r in route_objs}
+
+    # 7. Ensure 6 Fixed Trips per route per day for Today + Next 2 Days
     today = datetime.now(timezone.utc).date()
-    for day_offset in range(7):
+    for day_offset in range(3):
         svc_date = today + timedelta(days=day_offset)
-        day_trips = (await session.execute(select(Trip).where(Trip.service_date == svc_date))).scalars().all()
-        regular_count = sum(1 for t in day_trips if t.trip_kind == "REGULAR")
-        needed = max(0, 10 - regular_count)
-        for j in range(needed):
-            idx = regular_count + j
-            rt = route_objs[idx % len(route_objs)]
-            bt = bt_objs[idx % len(bt_objs)]
-            if day_offset == 0 and idx < 2:
-                dep = datetime.now(timezone.utc) + timedelta(minutes=45 + idx * 45)
+        existing_pairs = {
+            (t.route_id, t.schedule_id)
+            for t in (await session.execute(select(Trip).where(Trip.service_date == svc_date))).scalars().all()
+        }
+        for t_idx, tpl in enumerate(active_templates):
+            if (tpl.route_id, tpl.id) in existing_pairs:
+                continue
+            rt = routes_by_id.get(tpl.route_id)
+            if not rt:
+                continue
+            hh, mm = map(int, tpl.departure_time_local.split(":"))
+            if day_offset == 0 and t_idx < 3:
+                dep = datetime.now(timezone.utc) + timedelta(minutes=40 + t_idx * 35)
             else:
-                hh, mm = map(int, fixed_times[idx % len(fixed_times)].split(":"))
                 dep = datetime.combine(svc_date, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=hh - 6, minutes=mm)
             session.add(
                 Trip(
-                    route_id=rt.id,
-                    bus_type_id=bt.id,
+                    schedule_id=tpl.id,
+                    route_id=tpl.route_id,
+                    bus_type_id=tpl.bus_type_id,
                     service_date=svc_date,
                     departure_utc=dep,
                     arrival_utc_est=dep + timedelta(minutes=rt.estimated_duration_min),
                     trip_kind="REGULAR",
-                    bay_no=f"Bay-{(idx % 5) + 1}",
+                    bay_no=f"Bay-{(t_idx % 6) + 1}",
                     status="SCHEDULED",
                 )
             )

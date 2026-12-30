@@ -4,6 +4,7 @@ import { terminal as hairlineTerminal } from '@lucasmarkes/hairline'
 import { Lock, ShieldCheck } from 'lucide-react'
 import { en } from '../i18n/en'
 import { useAuth } from '../lib/auth'
+import { getDefaultRouteForUser } from '../lib/routing'
 
 const DEMO_ROLES = [
   { label: 'Ops Manager', email: 'ops_manager@demo.deshline.bd' },
@@ -24,7 +25,7 @@ export function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigate('/booking', { replace: true })
+      navigate(getDefaultRouteForUser(user), { replace: true })
     }
   }, [user, navigate])
 
@@ -45,7 +46,6 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       await login(identifier.trim(), password)
-      navigate('/booking', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     } finally {

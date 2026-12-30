@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { SeatMap2D, SeatNode } from '../components/SeatMap2D'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
+import { useToast } from '../components/Toast'
 import { en } from '../i18n/en'
 import { apiFetch, formatBDT, formatDhakaTime } from '../lib/api'
 
@@ -42,6 +43,7 @@ function hasWebGL(): boolean {
 export function BookingPage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const { notify } = useToast()
   const [selectedTripId, setSelectedTripId] = useState('')
   const [fromStop, setFromStop] = useState(1)
   const [toStop, setToStop] = useState(2)
@@ -140,12 +142,17 @@ export function BookingPage() {
       setErr(null)
       void qc.invalidateQueries({ queryKey: ['trip-seats', selectedTripId] })
       if ('qr_signature' in res) {
+        notify(`Ticket confirmed! PNR ${res.pnr_code}`)
         navigate(`/booking/ticket/${res.pnr_code}`, { state: res })
       } else {
+        notify(`Phone hold created: PNR ${res.pnr_code}`)
         setErr(`Phone hold created: PNR ${res.pnr_code}`)
       }
     },
-    onError: (e: Error) => setErr(e.message),
+    onError: (e: Error) => {
+      setErr(e.message)
+      notify(e.message, 'error')
+    },
   })
 
   const open3D = () => {
@@ -316,7 +323,18 @@ export function BookingPage() {
           </div>
 
           <Panel className="p-4 space-y-3 h-fit">
-            <h2 className="font-bold text-slate-900">Passenger & Checkout</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-slate-900">Passenger & Checkout</h2>
+              {selectedSeats.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedSeats([])}
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                >
+                  Clear ({selectedSeats.length})
+                </button>
+              )}
+            </div>
             <div className="text-xs text-slate-600 space-y-1 bg-stone-50 p-3 rounded-lg border border-stone-200">
               <div>
                 Route: <span className="font-semibold text-slate-900">{selectedTrip.route_name}</span>
@@ -335,39 +353,51 @@ export function BookingPage() {
               </div>
             )}
 
-            <input
-              type="text"
-              placeholder={en.booking.passengerName}
-              value={passengerName}
-              onChange={(e) => setPassengerName(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
-            />
-            <input
-              type="tel"
-              placeholder={en.booking.passengerPhone}
-              value={passengerPhone}
-              onChange={(e) => setPassengerPhone(e.target.value)}
-              className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
-              >
-                <option value="CASH">Cash</option>
-                <option value="BKASH">bKash</option>
-                <option value="NAGAD">Nagad</option>
-                <option value="CARD">Card</option>
-              </select>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Passenger Name</label>
               <input
-                type="number"
-                min={0}
-                placeholder="Discount (BDT)"
-                value={discountBdt}
-                onChange={(e) => setDiscountBdt(e.target.value)}
-                className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums"
+                type="text"
+                placeholder={en.booking.passengerName}
+                value={passengerName}
+                onChange={(e) => setPassengerName(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm"
               />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Passenger Phone</label>
+              <input
+                type="tel"
+                placeholder={en.booking.passengerPhone}
+                value={passengerPhone}
+                onChange={(e) => setPassengerPhone(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Payment</label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="BKASH">bKash</option>
+                  <option value="NAGAD">Nagad</option>
+                  <option value="CARD">Card</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Discount (BDT)</label>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  value={discountBdt}
+                  onChange={(e) => setDiscountBdt(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-2">

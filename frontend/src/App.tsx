@@ -2,7 +2,9 @@ import React from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AppShell } from './components/AppShell'
+import { ToastProvider } from './components/Toast'
 import { AuthProvider, useAuth } from './lib/auth'
+import { getDefaultRouteForUser } from './lib/routing'
 import { AccountsPage } from './pages/AccountsPage'
 import { AdminUsersPage } from './pages/AdminUsersPage'
 import { BookingManagePage } from './pages/BookingManagePage'
@@ -47,22 +49,28 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
+function RoleHomeRedirect() {
+  const { user } = useAuth()
+  return <Navigate to={getDefaultRouteForUser(user)} replace />
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route
-              path="/"
-              element={
-                <ProtectedRoute>
-                  <AppShell />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<Navigate to="/booking" replace />} />
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute>
+                    <AppShell />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<RoleHomeRedirect />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="booking" element={<BookingPage />} />
               <Route path="booking/ticket/:pnr" element={<TicketPrintPage />} />
@@ -87,9 +95,10 @@ export function App() {
               <Route path="fleet/crew" element={<FleetCrewPage />} />
               <Route path="admin/users" element={<AdminUsersPage />} />
             </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </QueryClientProvider>
   )
 }

@@ -31,6 +31,10 @@ export function AccountsPage() {
   const [start, setStart] = useState('2026-12-01')
   const [end, setEnd] = useState('2026-12-31')
   const [payrollMonth, setPayrollMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [newOwnerName, setNewOwnerName] = useState('')
+  const [newOwnerPhone, setNewOwnerPhone] = useState('')
+  const [newOwnerModel, setNewOwnerModel] = useState('COMMISSION')
+  const [newOwnerRate, setNewOwnerRate] = useState('15')
   const [msg, setMsg] = useState<string | null>(null)
 
   const { data = [], isLoading, error } = useQuery({
@@ -71,6 +75,27 @@ export function AccountsPage() {
     onError: (e: Error) => setMsg(`Error: ${e.message}`),
   })
 
+  const createOwnerMut = useMutation({
+    mutationFn: () =>
+      apiFetch('/fleet/owners', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newOwnerName,
+          phone: newOwnerPhone,
+          settlement_model: newOwnerModel,
+          commission_rate_bps: Math.round((Number(newOwnerRate) || 15) * 100),
+          fixed_rent_poisha: newOwnerModel === 'FIXED_RENT' ? Math.round((Number(newOwnerRate) || 0) * 100) : 0,
+        }),
+      }),
+    onSuccess: () => {
+      setNewOwnerName('')
+      setNewOwnerPhone('')
+      setMsg('Bus owner registered.')
+      void qc.invalidateQueries({ queryKey: ['owners'] })
+    },
+    onError: (e: Error) => setMsg(`Error: ${e.message}`),
+  })
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -87,6 +112,19 @@ export function AccountsPage() {
       />
 
       {msg && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">{msg}</div>}
+
+      <Panel className="p-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <input placeholder="New Owner Name" value={newOwnerName} onChange={(e) => setNewOwnerName(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm" />
+        <input placeholder="Owner Phone" value={newOwnerPhone} onChange={(e) => setNewOwnerPhone(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm font-mono" />
+        <select value={newOwnerModel} onChange={(e) => setNewOwnerModel(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+          <option value="COMMISSION">COMMISSION (%)</option>
+          <option value="FIXED_RENT">FIXED_RENT (BDT)</option>
+        </select>
+        <input type="number" placeholder={newOwnerModel === 'COMMISSION' ? 'Commission %' : 'Rent (BDT)'} value={newOwnerRate} onChange={(e) => setNewOwnerRate(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
+        <button type="button" disabled={!newOwnerName || !newOwnerPhone || createOwnerMut.isPending} onClick={() => createOwnerMut.mutate()} className="min-h-[44px] rounded-lg bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+          Add Bus Owner
+        </button>
+      </Panel>
 
       <Panel className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
         <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">

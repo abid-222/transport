@@ -53,6 +53,10 @@ export function WorkshopPage() {
   const [tyreSerial, setTyreSerial] = useState('')
   const [tyreBrand, setTyreBrand] = useState('MRF')
   const [tyreCost, setTyreCost] = useState('32000')
+  const [consumePartId, setConsumePartId] = useState('')
+  const [consumeJobId, setConsumeJobId] = useState('')
+  const [consumeQty, setConsumeQty] = useState('1')
+  const [cpkMsg, setCpkMsg] = useState<string | null>(null)
 
   const { data: jobs = [], isLoading: jobsLoading, error } = useQuery({
     queryKey: ['job-cards'],
@@ -123,6 +127,25 @@ export function WorkshopPage() {
     },
   })
 
+  const consumeMut = useMutation({
+    mutationFn: () =>
+      apiFetch<{ remaining_stock: number; low_stock: boolean }>('/accounts/workshop/parts/consume', {
+        method: 'POST',
+        body: JSON.stringify({ part_id: consumePartId, job_card_id: consumeJobId, qty_used: Number(consumeQty) || 1 }),
+      }),
+    onSuccess: (r) => {
+      setCpkMsg(`Part issued. Remaining stock: ${r.remaining_stock}${r.low_stock ? ' (LOW STOCK ALERT!)' : ''}`)
+      void qc.invalidateQueries({ queryKey: ['workshop-parts'] })
+    },
+  })
+
+  const checkTyreCpk = async (id: string, installedKm: number) => {
+    const res = await apiFetch<{ serial_no: string; km_run: number; cost_per_km_poisha: number }>(
+      `/accounts/workshop/tyres/${id}/cost-per-km?current_km=${installedKm + 25000}`,
+    )
+    setCpkMsg(`Tyre ${res.serial_no}: ${formatBDT(res.cost_per_km_poisha)}/km over ${res.km_run.toLocaleString()} km`)
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -163,6 +186,8 @@ export function WorkshopPage() {
         </div>
       )}
 
+      {cpkMsg && <div className="p-3 rounded-lg bg-stone-100 border border-stone-200 text-sm text-slate-800">{cpkMsg}</div>}
+
       {tab === 'JOBS' && (
         <>
           <Panel className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -199,6 +224,20 @@ export function WorkshopPage() {
             <input type="number" placeholder="Unit Cost (BDT)" value={partCost} onChange={(e) => setPartCost(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
             <button type="button" disabled={!sku || !partName || createPartMut.isPending} onClick={() => createPartMut.mutate()} className="min-h-[44px] rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50">
               Add Part
+            </button>
+          </Panel>
+          <Panel className="p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <select value={consumePartId} onChange={(e) => setConsumePartId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+              <option value="">Issue Part...</option>
+              {parts.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.stock_qty})</option>)}
+            </select>
+            <select value={consumeJobId} onChange={(e) => setConsumeJobId(e.target.value)} className="min-h-[44px] px-3 rounded-lg border border-stone-300 bg-white text-sm">
+              <option value="">For Job Card...</option>
+              {jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}
+            </select>
+            <input type="number" min={1} value={consumeQty} onChange={(e) => setConsumeQty(e.target.value)} placeholder="Qty" className="min-h-[44px] px-3 rounded-lg border border-stone-300 text-sm tabular-nums" />
+            <button type="button" disabled={!consumePartId || !consumeJobId || consumeMut.isPending} onClick={() => consumeMut.mutate()} className="min-h-[44px] rounded-lg bg-slate-900 text-white text-sm font-semibold disabled:opacity-50">
+              Issue to Job Card
             </button>
           </Panel>
           <ResponsiveList
@@ -239,6 +278,15 @@ export function WorkshopPage() {
               { key: 'cost', header: 'Purchase Cost', render: (r) => <span className="font-mono tabular-nums">{formatBDT(r.purchase_cost_poisha)}</span> },
               { key: 'km', header: 'Installed km', render: (r) => <span className="font-mono tabular-nums">{r.installed_km.toLocaleString()}</span> },
               { key: 'st', header: 'Status', render: (r) => <StatusBadge label={r.status} tone="info" /> },
+              {
+                key: 'cpk',
+                header: 'Cost/km',
+                render: (r) => (
+                  <button type="button" onClick={() => void checkTyreCpk(r.id, r.installed_km)} className="min-h-[36px] px-3 rounded border border-stone-300 text-xs font-semibold">
+                    Calc Cost/km
+                  </button>
+                ),
+              },
             ]}
           />
         </>

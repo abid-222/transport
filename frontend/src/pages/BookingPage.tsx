@@ -73,6 +73,16 @@ export function BookingPage() {
   })
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedSeats([])
+      if (e.altKey && e.key === '2') setView3D(false)
+      if (e.altKey && e.key === '3') open3D()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
     if (!selectedTripId) return
     const wsBase =
       import.meta.env.VITE_WS_BASE_URL ||

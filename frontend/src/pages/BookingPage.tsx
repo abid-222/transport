@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, Clock, Flame, MapPin, Search, X } from 'lucide-react'
 import { MapStopPoint, RouteMap } from '../components/RouteMap'
 import { SeatMap2D, SeatNode } from '../components/SeatMap2D'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -27,6 +28,24 @@ interface TripItem {
   service_date: string
   departure_utc: string
   status: string
+  total_seats?: number
+  booked_seats?: number
+  occupancy_pct?: number
+  omit_probability?: number
+  omit_risk_label?: 'HIGH' | 'MEDIUM' | 'LOW'
+}
+
+function getMinutesUntil(iso: string): number {
+  const ts = new Date(iso).getTime()
+  return Math.round((ts - Date.now()) / 60000)
+}
+
+function formatCountdown(mins: number): string {
+  if (mins < 0) return `${Math.abs(mins)}m ago`
+  if (mins < 60) return `in ${mins}m`
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return `in ${h}h ${m}m`
 }
 
 function hasWebGL(): boolean {
@@ -53,6 +72,11 @@ export function BookingPage() {
   const [paymentMethod, setPaymentMethod] = useState('CASH')
   const [discountBdt, setDiscountBdt] = useState('0')
   const [err, setErr] = useState<string | null>(null)
+  const [searchText, setSearchText] = useState('')
+  const [filterFromCity, setFilterFromCity] = useState('')
+  const [filterToCity, setFilterToCity] = useState('')
+  const [filterClass, setFilterClass] = useState('ALL')
+  const [filterWindow, setFilterWindow] = useState<'ALL' | 'NEXT_2H' | 'NEXT_6H' | 'OMIT_RISK'>('ALL')
 
   const { data: trips = [], isLoading: tripsLoading } = useQuery({
     queryKey: ['trips', 'booking'],
@@ -178,6 +202,52 @@ export function BookingPage() {
   const fromName = selectedTrip?.stops?.find((s) => s.sequence_no === fromStop)?.city || `Stop ${fromStop}`
   const toName = selectedTrip?.stops?.find((s) => s.sequence_no === toStop)?.city || `Stop ${toStop}`
 
+  const allCities = useMemo(() => {
+    const set = new Set<string>()
+    trips.forEach((t) => t.stops?.forEach((s) => s.city && set.add(s.city)))
+    return Array.from(set).sort()
+  }, [trips])
+
+  const liveUrgentTrips = useMemo(() => {
+    const upcoming = trips
+      .filter((t) => t.status === 'SCHEDULED')
+      .map((t) => ({ trip: t, mins: getMinutesUntil(t.departure_utc) }))
+      .filter((x) => x.mins >= -15 && x.mins <= 120)
+      .sort((a, b) => a.mins - b.mins)
+    if (upcoming.length > 0) return upcoming.slice(0, 6)
+    return trips
+      .filter((t) => t.status === 'SCHEDULED')
+      .map((t) => ({ trip: t, mins: getMinutesUntil(t.departure_utc) }))
+      .filter((x) => x.mins >= 0)
+      .sort((a, b) => a.mins - b.mins)
+      .slice(0, 3)
+  }, [trips])
+
+  const filteredTrips = useMemo(() => {
+    const q = searchText.trim().toLowerCase()
+    return trips.filter((t) => {
+      if (filterClass !== 'ALL' && t.bus_class !== filterClass) return false
+      if (filterFromCity) {
+        const fromIdx = t.stops.findIndex((s) => s.city === filterFromCity)
+        if (fromIdx === -1 || fromIdx === t.stops.length - 1) return false
+      }
+      if (filterToCity) {
+        const fromIdx = filterFromCity ? t.stops.findIndex((s) => s.city === filterFromCity) : -1
+        const toIdx = t.stops.findIndex((s) => s.city === filterToCity)
+        if (toIdx === -1 || (fromIdx !== -1 && toIdx <= fromIdx)) return false
+      }
+      const mins = getMinutesUntil(t.departure_utc)
+      if (filterWindow === 'NEXT_2H' && (mins < -15 || mins > 120)) return false
+      if (filterWindow === 'NEXT_6H' && (mins < -15 || mins > 360)) return false
+      if (filterWindow === 'OMIT_RISK' && (t.omit_probability ?? 0) < 35) return false
+      if (q) {
+        const hay = `${t.route_name} ${t.route_code} ${t.bus_type_name} ${t.bus_registration_no ?? ''} ${formatDhakaTime(t.departure_utc)} ${t.stops.map((s) => s.city).join(' ')}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [trips, searchText, filterFromCity, filterToCity, filterClass, filterWindow])
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -212,29 +282,196 @@ export function BookingPage() {
       ) : trips.length === 0 ? (
         <Panel className="p-6 text-sm text-slate-500 text-center">No scheduled trips available.</Panel>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {trips.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => selectTrip(t)}
-              className={`text-left p-4 rounded-xl border transition-all min-h-[88px] ${
-                selectedTripId === t.id
-                  ? 'bg-teal-50/70 border-teal-700 ring-2 ring-teal-600/20'
-                  : 'bg-white border-stone-200 hover:border-stone-300'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold text-slate-900 truncate">{t.route_name}</span>
-                <StatusBadge label={t.bus_class} tone="info" />
+        <div className="space-y-4">
+          {/* Live Departing Soon (1-2 Hours) Priority Strip */}
+          {liveUrgentTrips.length > 0 && (
+            <Panel className="p-4 border-l-4 border-l-teal-700 bg-gradient-to-r from-teal-50/60 to-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-700 text-white text-[11px] font-bold">
+                    <Flame size={12} /> LIVE FOR SALE
+                  </span>
+                  <h2 className="text-sm font-bold text-slate-900">Departing Soon (Next 1–2 Hours) &amp; Omit Risk</h2>
+                </div>
+                <span className="text-xs text-slate-500">Click any trip to sell seats immediately</span>
               </div>
-              <div className="text-xs text-slate-600 mt-1 truncate">{t.bus_type_name}</div>
-              <div className="flex items-center justify-between mt-2 text-xs text-slate-500 font-mono tabular-nums">
-                <span>{formatDhakaTime(t.departure_utc)}</span>
-                <span>{t.bus_registration_no ?? t.status}</span>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {liveUrgentTrips.map(({ trip: t, mins }) => {
+                  const omitProb = t.omit_probability ?? 0
+                  const riskTone = omitProb >= 65 ? 'danger' : omitProb >= 35 ? 'warning' : 'success'
+                  return (
+                    <button
+                      key={`live-${t.id}`}
+                      type="button"
+                      onClick={() => selectTrip(t)}
+                      className={`text-left p-3.5 rounded-xl border transition-all ${
+                        selectedTripId === t.id
+                          ? 'bg-teal-50 border-teal-700 ring-2 ring-teal-600/20'
+                          : 'bg-white border-stone-200 hover:border-teal-500'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 truncate">{t.route_name}</span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 text-[11px] font-mono font-bold text-slate-800 shrink-0">
+                          <Clock size={11} className="text-teal-700" /> {formatCountdown(mins)}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+                        <span>{t.bus_type_name} · {t.bus_class}</span>
+                        <span className="font-mono font-semibold text-slate-700">{formatDhakaTime(t.departure_utc)}</span>
+                      </div>
+                      <div className="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-slate-600">
+                          Sold: <strong>{t.booked_seats ?? 0}/{t.total_seats ?? 40}</strong> ({t.occupancy_pct ?? 0}%)
+                        </span>
+                        <StatusBadge
+                          label={`Omit Risk ${omitProb}%`}
+                          tone={riskTone}
+                        />
+                      </div>
+                    </button>
+                  )
+                })}
               </div>
-            </button>
-          ))}
+            </Panel>
+          )}
+
+          {/* Fast Multi-Filter Search Bar (scales to 1,000+ trips) */}
+          <Panel className="p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end">
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  Search Bus / Route / Time
+                </label>
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder="e.g. Dhaka, Scania, 08:30, DHK-CTG..."
+                    className="w-full min-h-[42px] pl-8 pr-3 rounded-lg border border-stone-300 bg-white text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">From</label>
+                <select
+                  value={filterFromCity}
+                  onChange={(e) => setFilterFromCity(e.target.value)}
+                  className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs"
+                >
+                  <option value="">All Origins</option>
+                  {allCities.map((c) => <option key={`from-${c}`} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">To</label>
+                <select
+                  value={filterToCity}
+                  onChange={(e) => setFilterToCity(e.target.value)}
+                  className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs"
+                >
+                  <option value="">All Destinations</option>
+                  {allCities.map((c) => <option key={`to-${c}`} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Class</label>
+                <select
+                  value={filterClass}
+                  onChange={(e) => setFilterClass(e.target.value)}
+                  className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs"
+                >
+                  <option value="ALL">All Classes</option>
+                  <option value="AC">AC</option>
+                  <option value="NON_AC">Non-AC</option>
+                  <option value="SLEEPER">Sleeper</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Window / Risk</label>
+                <select
+                  value={filterWindow}
+                  onChange={(e) => setFilterWindow(e.target.value as typeof filterWindow)}
+                  className="w-full min-h-[42px] px-2.5 rounded-lg border border-stone-300 bg-white text-xs"
+                >
+                  <option value="ALL">All Trips ({trips.length})</option>
+                  <option value="NEXT_2H">Next 1–2 Hours</option>
+                  <option value="NEXT_6H">Next 6 Hours</option>
+                  <option value="OMIT_RISK">High Omit Risk (&ge;35%)</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
+              <span>
+                Showing <strong className="text-slate-900">{filteredTrips.length}</strong> of {trips.length} trips
+              </span>
+              {(searchText || filterFromCity || filterToCity || filterClass !== 'ALL' || filterWindow !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchText('')
+                    setFilterFromCity('')
+                    setFilterToCity('')
+                    setFilterClass('ALL')
+                    setFilterWindow('ALL')
+                  }}
+                  className="inline-flex items-center gap-1 text-teal-700 font-semibold hover:underline"
+                >
+                  <X size={12} /> Clear filters
+                </button>
+              )}
+            </div>
+          </Panel>
+
+          {/* Filtered Trip Grid */}
+          {filteredTrips.length === 0 ? (
+            <Panel className="p-6 text-center text-sm text-slate-500">
+              No trips match your search filters. Try clearing filters or selecting another route.
+            </Panel>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[340px] overflow-y-auto pr-1">
+              {filteredTrips.map((t) => {
+                const omitProb = t.omit_probability ?? 0
+                const mins = getMinutesUntil(t.departure_utc)
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => selectTrip(t)}
+                    className={`text-left p-4 rounded-xl border transition-all min-h-[100px] ${
+                      selectedTripId === t.id
+                        ? 'bg-teal-50/70 border-teal-700 ring-2 ring-teal-600/20'
+                        : 'bg-white border-stone-200 hover:border-stone-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
+                        <MapPin size={13} className="text-teal-700 shrink-0" />
+                        {t.route_name}
+                      </span>
+                      <StatusBadge label={t.bus_class} tone="info" />
+                    </div>
+                    <div className="text-xs text-slate-600 mt-1 flex items-center justify-between gap-2">
+                      <span className="truncate">{t.bus_type_name}</span>
+                      <span className="font-mono text-[11px] text-slate-500">{t.booked_seats ?? 0}/{t.total_seats ?? 40} sold</span>
+                    </div>
+                    <div className="flex items-center justify-between mt-2.5 text-xs text-slate-500 font-mono tabular-nums">
+                      <span>{formatDhakaTime(t.departure_utc)} ({formatCountdown(mins)})</span>
+                      {omitProb >= 35 ? (
+                        <span className={`inline-flex items-center gap-1 font-sans font-bold text-[11px] ${omitProb >= 65 ? 'text-red-600' : 'text-amber-600'}`}>
+                          <AlertTriangle size={11} /> Omit {omitProb}%
+                        </span>
+                      ) : (
+                        <span>{t.bus_registration_no ?? t.status}</span>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
       )}
 

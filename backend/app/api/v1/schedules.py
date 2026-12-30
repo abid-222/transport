@@ -3,13 +3,13 @@ from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, require_roles, write_audit_log
 from app.core.database import get_db
 from app.models.auth import User
-from app.models.booking import ScheduleTemplate, Trip, TripCrewAssignment
+from app.models.booking import BookingSeat, ScheduleTemplate, Trip, TripCrewAssignment
 from app.models.fleet import Bus, BusDocument, BusType, CrewLeave, CrewMember, CrewRestOverride
 from app.models.master import Route, RouteStop, Terminal
 
@@ -172,6 +172,15 @@ async def list_trips(
     bus_types = {bt.id: bt for bt in (await db.execute(select(BusType))).scalars().all()}
     buses = {b.id: b for b in (await db.execute(select(Bus))).scalars().all()}
     all_stops = (await db.execute(select(RouteStop).order_by(RouteStop.sequence_no))).scalars().all()
+    seat_counts_rows = (
+        await db.execute(
+            select(BookingSeat.trip_id, func.count(BookingSeat.id))
+            .where(BookingSeat.status.in_(["CONFIRMED", "HELD", "PHONE_HOLD"]))
+            .group_by(BookingSeat.trip_id)
+        )
+    ).all()
+    booked_by_trip: dict[uuid.UUID, int] = {row[0]: int(row[1]) for row in seat_counts_rows}
+    now_utc = datetime.now(timezone.utc)
     stops_by_route: dict[uuid.UUID, list[dict]] = {}
     for st in all_stops:
         tm = terminals.get(st.terminal_id)
@@ -194,6 +203,24 @@ async def list_trips(
         rt = routes.get(t.route_id)
         bt = bus_types.get(t.bus_type_id)
         bus = buses.get(t.bus_id) if t.bus_id else None
+        total_seats = bt.total_seats if bt else 40
+        booked_seats = booked_by_trip.get(t.id, 0)
+        occupancy_pct = round((booked_seats / max(1, total_seats)) * 100.0, 1)
+        dep_utc = t.departure_utc.replace(tzinfo=timezone.utc) if t.departure_utc.tzinfo is None else t.departure_utc
+        hours_left = (dep_utc - now_utc).total_seconds() / 3600.0
+
+        omit_prob = 0
+        if t.status == "SCHEDULED":
+            if hours_left <= 2 and occupancy_pct < 35:
+                omit_prob = 85
+            elif hours_left <= 4 and occupancy_pct < 30:
+                omit_prob = 65
+            elif hours_left <= 8 and occupancy_pct < 50:
+                omit_prob = 35
+            if booked_seats * 50000 < 600000 and hours_left <= 6:
+                omit_prob = min(95, omit_prob + 10)
+        omit_risk_label = "HIGH" if omit_prob >= 65 else ("MEDIUM" if omit_prob >= 35 else "LOW")
+
         out.append(
             {
                 "id": str(t.id),
@@ -219,6 +246,11 @@ async def list_trips(
                 "status": t.status,
                 "bay_no": t.bay_no,
                 "serial_no": t.serial_no,
+                "total_seats": total_seats,
+                "booked_seats": booked_seats,
+                "occupancy_pct": occupancy_pct,
+                "omit_probability": omit_prob,
+                "omit_risk_label": omit_risk_label,
             }
         )
     return out

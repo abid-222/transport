@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Clock, Flame, MapPin, Search, Ticket, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Clock, Flame, MapPin, Search, Sparkles, Ticket, X } from 'lucide-react'
+import { DatePicker3D } from '../components/DatePicker3D'
 import { MapStopPoint, RouteMap } from '../components/RouteMap'
 import { SeatMap2D, SeatNode } from '../components/SeatMap2D'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -27,6 +28,7 @@ interface TripItem {
   stops: StopInfo[]
   service_date: string
   departure_utc: string
+  trip_kind?: string
   status: string
   total_seats?: number
   booked_seats?: number
@@ -427,12 +429,12 @@ export function BookingPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
-                <input
-                  type="date"
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date (3D)</label>
+                <DatePicker3D
                   value={filterDate}
-                  onChange={(e) => setFilterDate(e.target.value)}
-                  className="w-full min-h-[42px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums"
+                  onChange={(d) => setFilterDate(d)}
+                  allowClear
+                  placeholder="All Dates"
                 />
               </div>
               <div>
@@ -509,53 +511,82 @@ export function BookingPage() {
             </div>
           </Panel>
 
-          {/* Filtered Trip Grid (only shown when searching/filtering or if live 2h trips exist) */}
+          {/* Filtered Trip Grid: Fixed Trips + Separate Extra Trips Section */}
           {!isSearching ? null : filteredTrips.length === 0 ? (
             <Panel className="p-6 text-center text-sm text-slate-500">
               No trips match your search filters. Try clearing filters or selecting another route.
             </Panel>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[340px] overflow-y-auto pr-1">
-              {filteredTrips.map((t) => {
-                const omitProb = t.omit_probability ?? 0
-                const mins = getMinutesUntil(t.departure_utc)
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => selectTrip(t)}
-                    className={`text-left p-4 rounded-xl border transition-all min-h-[100px] ${
-                      selectedTripId === t.id
-                        ? 'bg-teal-50/70 border-teal-700 ring-2 ring-teal-600/20'
+          ) : (() => {
+            const fixedTrips = filteredTrips.filter((t) => (t.trip_kind || 'REGULAR') === 'REGULAR')
+            const extraTrips = filteredTrips.filter((t) => t.trip_kind && t.trip_kind !== 'REGULAR')
+            const renderTripCard = (t: TripItem, isExtra = false) => {
+              const omitProb = t.omit_probability ?? 0
+              const mins = getMinutesUntil(t.departure_utc)
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => selectTrip(t)}
+                  className={`text-left p-4 rounded-xl border transition-all min-h-[100px] ${
+                    selectedTripId === t.id
+                      ? 'bg-teal-50/70 border-teal-700 ring-2 ring-teal-600/20'
+                      : isExtra
+                        ? 'bg-amber-50/40 border-amber-200 hover:border-amber-400'
                         : 'bg-white border-stone-200 hover:border-stone-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
-                        <MapPin size={13} className="text-teal-700 shrink-0" />
-                        {t.route_name}
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
+                      <MapPin size={13} className={isExtra ? 'text-amber-600 shrink-0' : 'text-teal-700 shrink-0'} />
+                      {t.route_name}
+                    </span>
+                    <StatusBadge label={isExtra ? `${t.trip_kind} · ${t.bus_class}` : t.bus_class} tone={isExtra ? 'warning' : 'info'} />
+                  </div>
+                  <div className="text-xs text-slate-600 mt-1 flex items-center justify-between gap-2">
+                    <span className="truncate">{t.bus_type_name}</span>
+                    <span className="font-mono text-[11px] text-slate-500">{t.booked_seats ?? 0}/{t.total_seats ?? 40} sold</span>
+                  </div>
+                  <div className="flex items-center justify-between mt-2.5 text-xs text-slate-500 font-mono tabular-nums">
+                    <span>{formatDhakaTime(t.departure_utc)} ({formatCountdown(mins)})</span>
+                    {omitProb >= 35 ? (
+                      <span className={`inline-flex items-center gap-1 font-sans font-bold text-[11px] ${omitProb >= 65 ? 'text-red-600' : 'text-amber-600'}`}>
+                        <AlertTriangle size={11} /> Omit {omitProb}%
                       </span>
-                      <StatusBadge label={t.bus_class} tone="info" />
+                    ) : (
+                      <span>{t.bus_registration_no ?? t.status}</span>
+                    )}
+                  </div>
+                </button>
+              )
+            }
+
+            return (
+              <div className="space-y-4">
+                {fixedTrips.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center justify-between">
+                      <span>Fixed / Regular Trips ({fixedTrips.length})</span>
                     </div>
-                    <div className="text-xs text-slate-600 mt-1 flex items-center justify-between gap-2">
-                      <span className="truncate">{t.bus_type_name}</span>
-                      <span className="font-mono text-[11px] text-slate-500">{t.booked_seats ?? 0}/{t.total_seats ?? 40} sold</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[320px] overflow-y-auto pr-1">
+                      {fixedTrips.map((t) => renderTripCard(t, false))}
                     </div>
-                    <div className="flex items-center justify-between mt-2.5 text-xs text-slate-500 font-mono tabular-nums">
-                      <span>{formatDhakaTime(t.departure_utc)} ({formatCountdown(mins)})</span>
-                      {omitProb >= 35 ? (
-                        <span className={`inline-flex items-center gap-1 font-sans font-bold text-[11px] ${omitProb >= 65 ? 'text-red-600' : 'text-amber-600'}`}>
-                          <AlertTriangle size={11} /> Omit {omitProb}%
-                        </span>
-                      ) : (
-                        <span>{t.bus_registration_no ?? t.status}</span>
-                      )}
+                  </div>
+                )}
+
+                {extraTrips.length > 0 && (
+                  <Panel className="p-4 border-amber-200 bg-amber-50/30 space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800">
+                      <Sparkles size={14} className="text-amber-600" />
+                      Extra / Special &amp; Standby Trips ({extraTrips.length})
                     </div>
-                  </button>
-                )
-              })}
-            </div>
-          )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {extraTrips.map((t) => renderTripCard(t, true))}
+                    </div>
+                  </Panel>
+                )}
+              </div>
+            )
+          })()}
         </div>
       )}
 

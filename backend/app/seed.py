@@ -232,6 +232,22 @@ async def seed_database(session: AsyncSession) -> dict:
                 )
             )
 
+    has_special_today = any(t.trip_kind == "SPECIAL" for t in existing_trips)
+    if not has_special_today:
+        dep_sp = datetime.now(timezone.utc) + timedelta(minutes=110)
+        session.add(
+            Trip(
+                route_id=route_objs[0].id,
+                bus_type_id=bt_objs[2].id if len(bt_objs) > 2 else bt_objs[0].id,
+                service_date=today,
+                departure_utc=dep_sp,
+                arrival_utc_est=dep_sp + timedelta(minutes=route_objs[0].estimated_duration_min),
+                trip_kind="SPECIAL",
+                bay_no="Bay-E1",
+                status="SCHEDULED",
+            )
+        )
+
     tomorrow_trips = (await session.execute(select(Trip).where(Trip.service_date == tomorrow))).scalars().all()
     if not tomorrow_trips:
         for i, hour in enumerate([8, 14, 21, 23]):

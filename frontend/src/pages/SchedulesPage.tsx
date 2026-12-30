@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CalendarDays, CalendarPlus, Clock, MapPin, Pencil, Trash2, X } from 'lucide-react'
+import { ArrowRight, CalendarDays, CalendarPlus, Clock, MapPin, Pencil, Sparkles, Trash2, X } from 'lucide-react'
+import { DatePicker3D } from '../components/DatePicker3D'
 import { ResponsiveList } from '../components/ResponsiveList'
 import { useToast } from '../components/Toast'
 import { PageHeader, Panel, StatusBadge } from '../components/ui'
@@ -248,15 +249,18 @@ export function SchedulesPage() {
                 </button>
               )
             })}
-            <input
-              type="date"
-              value={serviceDate}
-              onChange={(e) => {
-                setServiceDate(e.target.value)
-                setTripDate(e.target.value)
-              }}
-              className="min-h-[40px] px-3 rounded-lg border border-stone-300 bg-white text-sm tabular-nums"
-            />
+            <div className="w-48">
+              <DatePicker3D
+                value={serviceDate}
+                compact
+                onChange={(d) => {
+                  if (d) {
+                    setServiceDate(d)
+                    setTripDate(d)
+                  }
+                }}
+              />
+            </div>
             <button
               type="button"
               onClick={() => genMut.mutate()}
@@ -337,10 +341,12 @@ export function SchedulesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Departure Date &amp; Time (Dhaka)</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Departure Date (3D) &amp; Time</label>
             <div className="flex gap-1.5">
-              <input type="date" value={tripDate} onChange={(e) => setTripDate(e.target.value)} className="flex-1 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums" />
-              <input type="time" value={depTime} onChange={(e) => setDepTime(e.target.value)} className="w-28 min-h-[44px] px-2 rounded-lg border border-stone-300 bg-white text-xs tabular-nums" />
+              <div className="flex-1 min-w-[140px]">
+                <DatePicker3D value={tripDate} onChange={(d) => d && setTripDate(d)} />
+              </div>
+              <input type="time" value={depTime} onChange={(e) => setDepTime(e.target.value)} className="w-28 min-h-[42px] px-2 rounded-xl border border-stone-300 bg-white text-xs tabular-nums" />
             </div>
           </div>
 
@@ -396,67 +402,93 @@ export function SchedulesPage() {
         </div>
       </Panel>
 
-      {/* Active Trips List with Edit & Remove */}
-      <div className="space-y-2">
-        <h2 className="text-sm font-bold text-slate-800">Active Trips on {serviceDate} ({data.length})</h2>
-        <ResponsiveList
-          data={data}
-          rowKey={(r) => r.id}
-          loading={isLoading}
-          error={error instanceof Error ? error.message : null}
-          columns={[
-            { key: 'route', header: 'Route', render: (r) => <span className="font-semibold text-slate-900">{r.route_name}</span> },
-            {
-              key: 'orig',
-              header: 'Departs From',
-              render: (r) => (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
-                  <MapPin size={13} className="text-teal-700" />
-                  {r.origin_terminal_name || 'Origin'} {r.bay_no ? `(${r.bay_no})` : ''}
-                </span>
-              ),
-            },
-            { key: 'bt', header: 'Bus Type', render: (r) => r.bus_type_name },
-            { key: 'dep', header: 'Departure (Dhaka)', render: (r) => <span className="font-mono tabular-nums">{formatDhakaTime(r.departure_utc)}</span> },
-            { key: 'kind', header: 'Status', render: (r) => <StatusBadge label={`${r.trip_kind} · ${r.status}`} tone={r.status === 'CANCELLED' ? 'danger' : 'neutral'} /> },
-            { key: 'bus', header: 'Assigned Bus', render: (r) => r.bus_registration_no ?? <span className="text-amber-700 text-xs">Unassigned</span> },
-            {
-              key: 'actions',
-              header: 'Edit / Remove',
-              render: (r) => (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(r)}
-                    className="min-h-[36px] px-2.5 rounded-lg border border-stone-300 text-slate-700 text-xs font-semibold hover:bg-stone-100 inline-flex items-center gap-1"
-                  >
-                    <Pencil size={12} />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveNextDayMut.mutate(r)}
-                    disabled={moveNextDayMut.isPending}
-                    title="Move this trip to the next date (+1 day)"
-                    className="min-h-[36px] px-2.5 rounded-lg border border-teal-200 text-teal-800 text-xs font-semibold hover:bg-teal-50 inline-flex items-center gap-1"
-                  >
-                    <ArrowRight size={12} />
-                    +1 Day
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMut.mutate(r.id)}
-                    className="min-h-[36px] px-2.5 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 inline-flex items-center gap-1"
-                  >
-                    <Trash2 size={12} />
-                    Remove
-                  </button>
-                </div>
-              ),
-            },
-          ]}
-        />
-      </div>
+      {/* Fixed / Regular Trips for Selected Date */}
+      {(() => {
+        const fixedTrips = data.filter((t) => t.trip_kind === 'REGULAR')
+        const extraTrips = data.filter((t) => t.trip_kind !== 'REGULAR')
+        const tripColumns = [
+          { key: 'route', header: 'Route', render: (r: TripItem) => <span className="font-semibold text-slate-900">{r.route_name}</span> },
+          {
+            key: 'orig',
+            header: 'Departs From',
+            render: (r: TripItem) => (
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
+                <MapPin size={13} className="text-teal-700" />
+                {r.origin_terminal_name || 'Origin'} {r.bay_no ? `(${r.bay_no})` : ''}
+              </span>
+            ),
+          },
+          { key: 'bt', header: 'Bus Type', render: (r: TripItem) => r.bus_type_name },
+          { key: 'dep', header: 'Departure (Dhaka)', render: (r: TripItem) => <span className="font-mono tabular-nums">{formatDhakaTime(r.departure_utc)}</span> },
+          { key: 'kind', header: 'Status', render: (r: TripItem) => <StatusBadge label={`${r.trip_kind} · ${r.status}`} tone={r.status === 'CANCELLED' ? 'danger' : r.trip_kind !== 'REGULAR' ? 'warning' : 'neutral'} /> },
+          { key: 'bus', header: 'Assigned Bus', render: (r: TripItem) => r.bus_registration_no ?? <span className="text-amber-700 text-xs">Unassigned</span> },
+          {
+            key: 'actions',
+            header: 'Edit / Move / Remove',
+            render: (r: TripItem) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(r)}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-stone-300 text-slate-700 text-xs font-semibold hover:bg-stone-100 inline-flex items-center gap-1"
+                >
+                  <Pencil size={12} />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveNextDayMut.mutate(r)}
+                  disabled={moveNextDayMut.isPending}
+                  title="Move this trip to the next date (+1 day)"
+                  className="min-h-[36px] px-2.5 rounded-lg border border-teal-200 text-teal-800 text-xs font-semibold hover:bg-teal-50 inline-flex items-center gap-1"
+                >
+                  <ArrowRight size={12} />
+                  +1 Day
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteMut.mutate(r.id)}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50 inline-flex items-center gap-1"
+                >
+                  <Trash2 size={12} />
+                  Remove
+                </button>
+              </div>
+            ),
+          },
+        ]
+
+        return (
+          <div className="space-y-5">
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-slate-800">
+                Fixed / Regular Trips on {serviceDate} ({fixedTrips.length})
+              </h2>
+              <ResponsiveList
+                data={fixedTrips}
+                rowKey={(r) => r.id}
+                loading={isLoading}
+                error={error instanceof Error ? error.message : null}
+                columns={tripColumns}
+              />
+            </div>
+
+            {extraTrips.length > 0 && (
+              <Panel className="p-4 border-amber-200 bg-amber-50/30 space-y-2.5">
+                <h2 className="text-sm font-bold text-amber-900 flex items-center gap-1.5">
+                  <Sparkles size={15} className="text-amber-600" />
+                  Extra Trips (Special &amp; Standby) on {serviceDate} ({extraTrips.length})
+                </h2>
+                <ResponsiveList
+                  data={extraTrips}
+                  rowKey={(r) => r.id}
+                  columns={tripColumns}
+                />
+              </Panel>
+            )}
+          </div>
+        )
+      })()}
 
       {/* Edit Trip Modal */}
       {editingTrip && (
